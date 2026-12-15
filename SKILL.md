@@ -12,6 +12,7 @@ If `scripts/hw.py` or `assets/ShadowsIntoLight.ttf` is missing, the skill is ins
 
 **Save the user's usage limit.** Every image you read stays in the chat and is paid for again on every later turn:
 - Read only the images named below (`grid.png`, `sheet.png`, `preview.png`). Never read full-size pages, `hw.py` or this file again.
+- Every tool call re-reads the whole chat: chain commands in one call (`analyze && segment && grid …`, `extract … && sheet …`, `render … && preview …`) and write files with the same call.
 - Ask all questions in at most two clickable rounds. Keep messages short.
 
 **Questions.** Always ask with the clickable question tool of your app (AskUserQuestion in Claude Code, `ask_user_input` or a similar multiple-choice tool in the Claude app), at most 4 questions per call, options short. Only if no such tool exists: number the questions and letter the options so the user can reply like "1b 2a 3c".

@@ -280,7 +280,7 @@ def components(a):
 
 
 def stroke_width(a):
-    m = a > 0.4
+    m = np.pad(a > 0.4, 2)          # padded: a stroke touching the crop edge must not count as endless
     if m.sum() < 5: return 3.0
     dt = nd.distance_transform_edt(m)
     return float(2 * np.percentile(dt[m], 90))
@@ -292,6 +292,26 @@ def thin_to(a, sw, limit=1.3):
         if stroke_width(a) <= limit * sw: break
         a = nd.grey_erosion(a, footprint=np.array([[0, 1, 0], [1, 1, 1], [0, 1, 0]], bool))
     return a
+
+
+def match_weight(a, target):
+    """Make a letter's pen width and darkness match the writer's: font letters, enlarged capitals and
+    outlier samples otherwise look thinner, bolder or paler than the rest of the page."""
+    cross = np.array([[0, 1, 0], [1, 1, 1], [0, 1, 0]], bool)
+    a = np.pad(a, 3)
+    cands = [a]
+    for _ in range(3):                                   # thicker: +1 px (2x2) and +2 px (cross) steps
+        b = cands[-1]
+        cands += [np.maximum(b, nd.grey_dilation(b, size=(2, 2))), nd.grey_dilation(b, footprint=cross)]
+    ink0 = float(a.sum()); b = a
+    for _ in range(2):                                   # thinner, but never so far that it pales or breaks
+        b = nd.grey_erosion(b, footprint=cross)
+        if b.sum() < 0.6 * ink0: break
+        cands.append(b)
+    best = min(cands, key=lambda c: abs(stroke_width(c) - target))
+    ink = best[best > 0.1]
+    if ink.size: best = best / max(0.3, float(np.percentile(ink, 95)))
+    return crop_alpha(np.clip(best, 0, 1))
 
 
 def make_neat(G, F, base, xh, xtop, cap_h, sw, desc):
@@ -388,8 +408,18 @@ def prepare(G, P, cleanup, neat=0.0):
     sw = float(np.median([stroke_width(g['a']) for k in XH for g in G.get(k, [])[:6]])) if any(k in G for k in XH) else 3
     if neat > 0:
         G = make_neat(G, neat, base, xh, xtop, cap_h, sw, desc)
+    # the writer's typical pen width over all real single letters; outlier samples are brought to it
+    widths = {id(g): stroke_width(g['a']) for k, v in G.items() if len(k) == 1 and k not in PUNCT for g in v}
+    pen = float(np.median(list(widths.values()))) if widths else sw
+    for k, v in G.items():
+        if len(k) != 1 or k in PUNCT: continue
+        for g in v:
+            w0 = widths.get(id(g), pen)
+            if w0 > 1.35 * pen or w0 < 0.75 * pen:
+                bottom = g['dy'] + g['a'].shape[0]
+                g['a'] = match_weight(g['a'], pen); g['w'] = g['a'].shape[1]; g['dy'] = bottom - g['a'].shape[0]
     for ch in cleanup.get('use_font', []): G.pop(ch, None)   # characters the user wants from the font
-    return G, dict(base=base, xh=xh, xtop=xtop, cap_h=cap_h, sw=sw, f_desc=f_desc,
+    return G, dict(base=base, xh=xh, xtop=xtop, cap_h=cap_h, sw=sw, pen=pen, f_desc=f_desc,
                    use_font=set(cleanup.get('use_font', [])))
 
 
@@ -411,15 +441,17 @@ class Fallback:
         im = Image.new('L', (int(F.size * 3), int(F.size * 2)), 0); d = ImageDraw.Draw(im)
         d.text((F.size // 2, F.size // 4), ch, fill=255, font=F)
         a = np.asarray(im) / 255.
-        # thicken to match the writer's pen
-        cur = stroke_width(a)
-        it = int((self.M['sw'] - cur) // 2)  # only thicken when the pen is clearly bolder
-        if it > 0: a = np.clip(nd.grey_dilation(a, size=(2 * it + 1, 2 * it + 1)), 0, 1)
+        # same pen width and darkness as the writer's own letters
+        bb0 = Image.fromarray((a * 255).astype(np.uint8)).getbbox()
+        if not bb0: return None
+        a = np.pad(match_weight(a[bb0[1]:bb0[3], bb0[0]:bb0[2]], self.M['pen']), 4)
         bb = Image.fromarray((a * 255).astype(np.uint8)).getbbox()
         if not bb: return None
         a = a[bb[1]:bb[3], bb[0]:bb[2]]
         baseline_y = F.size // 4 + asc
-        g = dict(a=a, dy=self.M['base'] + (bb[1] - baseline_y), w=a.shape[1], line=-1)
+        # keep the glyph centred where the font put it (thickening grows it by a pixel or two)
+        t0, h0 = bb0[1] - baseline_y, bb0[3] - bb0[1]
+        g = dict(a=a, dy=self.M['base'] + t0 - (a.shape[0] - h0) / 2, w=a.shape[1], line=-1)
         self.cache[ch] = g
         return g
 
@@ -578,7 +610,7 @@ def units_for(word, G, FB, M, rnd, used_fallback, D=None, used_derived=None):
         if ch.isupper() and ch.lower() in LIKE_UPPER and ch.lower() in G:
             g = rnd.choice(G[ch.lower()]); f = M['cap_h'] / max(1, g['a'].shape[0])
             a2 = scale_keep_stroke(g['a'], f, M['sw'])
-            a2 = thin_to(a2, M['sw'])
+            a2 = match_weight(a2, M['pen'])
             out.append(dict(a=a2, dy=M['base'] - a2.shape[0], w=a2.shape[1], line=-3)); continue
         if ch.islower() and ch.upper() in G and ch in LIKE_UPPER:
             g = rnd.choice(G[ch.upper()]); f = M['xh'] / max(1, g['a'].shape[0])
