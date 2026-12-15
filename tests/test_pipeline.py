@@ -76,8 +76,57 @@ class Pipeline(unittest.TestCase):
     def test_phone_photo(self):
         out = self.prepare('photo.png', angle=2.5, bend=9, light=0.35)
         self.assertIn('rotated', out)
+        self.assertNotIn('JPG', out)
         self.assertIn('lighting', out)
         run(self.d, 'render', 'text.txt', 'out')
+
+    def test_tilted_rough_jpg_photo(self):
+        # untidy letters, camera tilted forward, rotated, shadow, JPG: the hardest realistic case
+        out = self.prepare('photo.jpg', min_lines=8, rough=True, tilt=0.06, angle=1.5, light=0.25)
+        self.assertIn('evened out', out)
+        self.assertIn('upright', out)
+        self.assertIn('JPG', out)
+        self.assertNotIn('CHECK', out)                      # correct labels, no false alarms
+        run(self.d, 'render', 'text.txt', 'out', '--ink', 'blue')
+        g = np.asarray(Image.open(os.path.join(self.d, 'out.png')).convert('RGB')).astype(int)
+        inky = g[g.sum(-1) < 400]
+        self.assertGreater((inky[:, 2] - inky[:, 0]).mean(), 40)   # the chosen blue ink, not grey
+
+    def test_rough_labels_no_false_alarms(self):
+        out = self.prepare(rough=True)
+        self.assertNotIn('CHECK', out)
+
+    def test_label_by_cluster(self):
+        labels = make_sample(os.path.join(self.d, 'sample.png'), rough=True)
+        run(self.d, 'analyze', 'sample.png'); run(self.d, 'segment')
+        out = run(self.d, 'cluster')
+        self.assertTrue(os.path.exists(os.path.join(self.d, 'clusters.png')))
+        good = matching_labels(self.d, labels)
+        truth = {(e['line'], i): t for e in good for i, t in enumerate(e['tokens'].split())}
+        CJ = json.load(open(os.path.join(self.d, 'clusters.json')))
+        from collections import Counter
+        entries, mixed, covered = [], 0, 0
+        for k, mem in CJ.items():               # label each group like Claude would: by its majority letter
+            ts = [truth.get(tuple(m)) for m in mem]
+            top, n = Counter(t for t in ts if t).most_common(1)[0]
+            mixed += any(t is not None and t != top for t in ts)
+            covered += sum(t is not None for t in ts)
+            bad = [j for j, t in enumerate(ts) if t != top]       # unknown boxes are left out too
+            entries.append(dict(cluster=int(k), token=top, **({'except': bad} if bad else {})))
+        self.assertEqual(mixed, 0, 'groups must hold one letter only')
+        self.assertGreater(covered, 0.85 * len(truth))      # most boxes are labelled by group
+        json.dump(entries, open(os.path.join(self.d, 'labels.json'), 'w'))
+        out = run(self.d, 'extract', 'labels.json', '--text', 'text.txt')
+        self.assertNotIn('CHECK', out)
+        run(self.d, 'render', 'text.txt', 'out')
+
+    def test_hyphenation_is_rare_in_normal_text(self):
+        body = 'Dies ist ein langer Absatz mit vielen Wörtern, der zeigt, wie sich mehrere Seiten verhalten. ' * 12
+        open(os.path.join(self.d, 'text.txt'), 'w', encoding='utf-8').write('# Lang\n\n' + body)
+        self.prepare()
+        out = run(self.d, 'render', 'text.txt', 'out')
+        n = int(out.split('hyphenation: de, ')[1].split(' ')[0])
+        self.assertLessEqual(n, 2)
 
     def test_wrong_labels_are_flagged(self):
         labels = make_sample(os.path.join(self.d, 'sample.png'))

@@ -7,6 +7,7 @@ Subcommands (run in a work folder, e.g. ./hw_work):
                                         -> page.json  (paper size, ruled lines, colours, margins); photos are
                                            evened out (lighting), rotated straight and un-bent first
   segment                               -> clusters.pkl; lists the text lines, richest first
+  cluster  [--threshold 0.5]             -> clusters.png / clusters.json: all letter boxes grouped by shape, to label whole groups
   grid     <lines, e.g. 3,7,9>          -> grid.png    (up to 3 lines as written, enlarged, numbered letter groups)
   extract  <labels.json> [--text t.txt] -> glyphs.pkl  (letter samples); flags labels that look wrong;
                                            with --text: which letters of t.txt still lack samples
@@ -18,6 +19,7 @@ Subcommands (run in a work folder, e.g. ./hw_work):
      --cleanup cleanup.json   --seed N   --neat 0..1   --vary 0..1 (natural variation, default 0.5)
      --letter-gap a,b   --word-gap a,b   --lang de|en|fr|es|it|auto|off (hyphenation, default auto)
      --heading plain|underline   --template blank_page.png|pdf   --font auto|<name>   --page-width-mm N
+     --ink blue|black|#rrggbb (instead of the measured ink colour)
 Requires: numpy, pillow, scipy. Optional: pyphen (hyphenation), pdftoppm (PDF input).
 """
 import glob, json, math, os, pickle, random, re, shutil, subprocess, sys
@@ -135,17 +137,76 @@ def unbend(rgb, strips=8):
             s += direction
     ok = ~np.isnan(Y).any(1)
     if ok.sum() < 4: return rgb, 0.0
-    Y = Y[ok]; target = Y[:, mid]
+    Y = Y[ok]; ym = Y[:, mid]
+    # number the lines (a missed line leaves a gap of two spacings), then make them evenly spaced:
+    # with a tilted camera the spacing grows from top to bottom
+    d = np.diff(ym); k = [0]
+    for i, dd in enumerate(d):
+        loc = float(np.median(d[max(0, i - 2):i + 3]))
+        k.append(k[-1] + max(1, int(round(dd / loc))))
+    k = np.array(k, float)
+    bsl, a0 = np.polyfit(k, ym, 1)
+    target = a0 + bsl * k
     D = Y - target[:, None]                                    # how far each line is off, per strip
-    shift = float(np.abs(D).max())
+    shift = float(np.percentile(np.abs(D), 95))
     if shift < 1.5: return rgb, shift
     rows = np.arange(H)
-    Dcol = np.stack([np.interp(rows, target, D[:, s]) for s in range(strips)], 1)   # H x strips
+    def follow(dcol):
+        # between lines: interpolate; above the first and below the last line (text written above the
+        # first line, a header area): continue the trend for up to 1.5 spacings, then hold
+        v = np.interp(rows, target, dcol)
+        for end, nxt in ((0, 1), (-1, -2)):
+            slope = (dcol[nxt] - dcol[end]) / (target[nxt] - target[end])
+            dist = np.clip(rows - target[end], -1.5 * bsl, 1.5 * bsl)
+            out = (rows < target[0]) if end == 0 else (rows > target[-1])
+            v[out] = dcol[end] + slope * dist[out]
+        return v
+    Dcol = np.stack([follow(D[:, s]) for s in range(strips)], 1)   # H x strips
     cols = np.arange(W)
     field = np.stack([np.interp(cols, xs, Dcol[r]) for r in range(0, H, 4)], 0)       # every 4th row
     field = np.asarray(Image.fromarray(field.astype(np.float32), 'F').resize((W, H), Image.BILINEAR))
     YY, XX = np.mgrid[0:H, 0:W]
     out = np.stack([nd.map_coordinates(rgb[..., c], [YY + field, XX], order=1, mode='nearest') for c in range(3)], -1)
+    return out, shift
+
+
+def unslant_verticals(rgb, bands=24):
+    """A margin line (or the columns of squared paper) that leans or converges, as with a tilted camera:
+    shift and stretch each row so the vertical lines stand upright again. Returns (rgb, max shift in px)."""
+    g = rgb.mean(-1); H, W = g.shape; m = light_mask(g, float(np.median(g)))
+    bh = H // bands; found = []
+    for b in range(bands):
+        found.append(line_rows(m[b * bh:(b + 1) * bh].mean(0), 0.45))
+    ys = np.array([b * bh + bh / 2 for b in range(bands)])
+    mid = bands // 2; ref = found[mid]
+    if not ref: return rgb, 0.0
+    X = np.full((len(ref), bands), np.nan); X[:, mid] = ref
+    for direction in (1, -1):
+        b = mid + direction
+        while 0 <= b < bands:
+            for i in range(len(ref)):
+                prev = X[i, b - direction]
+                if np.isnan(prev) or not found[b]: continue
+                c = min(found[b], key=lambda v: abs(v - prev))
+                if abs(c - prev) < 0.01 * W: X[i, b] = c
+            b += direction
+    lines = [i for i in range(len(ref)) if np.sum(~np.isnan(X[i])) >= bands // 2 + 1]
+    if not lines: return rgb, 0.0
+    fits = [np.polyfit(ys[~np.isnan(X[i])], X[i][~np.isnan(X[i])], 1) for i in lines]
+    tx = np.array([np.polyval(f, H / 2) for f in fits])          # where each line should stand
+    rows = np.arange(H)
+    xr = np.stack([np.polyval(f, rows) for f in fits], 1)        # where it is, per row
+    if len(fits) >= 2 and np.ptp(tx) > 0.2 * W:                  # two lines far apart: shift and stretch
+        sc = np.array([np.polyfit(tx, xr[r], 1) for r in range(0, H, 8)])
+        sc = np.stack([np.interp(rows, np.arange(0, H, 8), sc[:, j]) for j in range(2)], 1)
+    else:                                                         # one line: shift only
+        off = np.median(xr - tx[None, :], axis=1)
+        sc = np.stack([np.ones(H), off], 1)
+    XX = np.arange(W)[None, :] * sc[:, :1] + sc[:, 1:2]
+    shift = float(np.abs(XX - np.arange(W)[None, :]).max())
+    if shift < 1.5: return rgb, shift
+    YY = np.repeat(rows[:, None], W, 1).astype(float)
+    out = np.stack([nd.map_coordinates(rgb[..., c], [YY, XX], order=1, mode='nearest') for c in range(3)], -1)
     return out, shift
 
 
@@ -160,7 +221,9 @@ def fix_photo(path):
         rgb = np.asarray(Image.fromarray(rgb.clip(0, 255).astype(np.uint8)).rotate(ang, resample=Image.BICUBIC, fillcolor=bgc)).astype(float)
         notes.append(f'rotated {ang:+.1f} deg')
     rgb, bent = unbend(rgb)
-    if bent >= 1.5: notes.append(f'bent lines straightened (up to {bent:.0f} px)')
+    if bent >= 1.5: notes.append(f'ruled lines straightened and evened out (by up to {bent:.0f} px)')
+    rgb, sl = unslant_verticals(rgb)
+    if sl >= 1.5: notes.append(f'leaning margin set upright (by up to {sl:.0f} px)')
     if not notes: return path, []
     out = os.path.abspath(os.path.splitext(os.path.basename(path))[0] + '_fixed.png')
     Image.fromarray(rgb.clip(0, 255).astype(np.uint8)).save(out)
@@ -262,6 +325,9 @@ def analyze(img_path, fix=True):
           f'first {page["ruled"][0] if page["ruled"] else None}, line colour {line_rgb}, ink {[round(c) for c in ink_rgb]}, '
           f'margins {margins}' + (f', squared paper ({squared:.0f} px)' if squared else ''))
     for nt in notes: print('fixed:', nt, '->', os.path.basename(page['image']) if 'every' not in nt else '')
+    if os.path.splitext(src)[1].lower() in ('.jpg', '.jpeg', '.heic', '.webp'):
+        print('note: JPG/HEIC photos wash out the colour of thin strokes (blue can turn grey). If the ink colour above '
+              'looks wrong, render with --ink blue|black|#rrggbb, or ask for a PNG/PDF export.')
     if not ruled:
         print('WARNING: no ruled lines found. Ask the user for a sample on lined paper (their usual template), '
               'or a sharper, flatter photo.')
@@ -281,6 +347,7 @@ def segment():
     for i, s in enumerate(objs):
         y0, y1, x0, x1 = s[0].start, s[0].stop, s[1].start, s[1].stop
         if (y1 - y0) > 1.5 * sp or (x1 - x0) > 5 * sp: continue       # table lines, underlines, drawings
+        if any(v.get('margin', True) and x0 >= v['x'] - v['w'] - 3 and x1 <= v['x'] + v['w'] + 3 for v in P['vlines']): continue   # bits of a margin line
         if (lab[s] == i + 1).sum() < 3: continue
         cand = [k for k, r in enumerate(ruled) if r > y0 + 3]
         if not cand: continue
@@ -353,6 +420,69 @@ def grid(lines):
           '(a line continues in the strip marked +)')
 
 
+# ---------------------------------------------------------------- cluster
+def box_alpha(c, g, lab, paper, inkv):
+    y0, y1, x0, x1 = c['y0'], c['y1'], c['x0'], c['x1']
+    m = np.isin(lab[y0:y1, x0:x1], c['ids'])
+    return np.clip((paper - 20 - g[y0:y1, x0:x1]) / (paper - 20 - inkv), 0, 1) * nd.binary_dilation(m, iterations=2)
+
+
+def cluster(threshold=0.5, show=12):
+    """Group all letter boxes of the page by shape, size and position on the line, so whole groups can be
+    labelled at once. Writes clusters.json and clusters.png (the most unusual members of each group first)."""
+    for f, h in (('page.json', 'run analyze first'), ('clusters.pkl', 'run segment first')): need(f, h)
+    from scipy.cluster.hierarchy import linkage, fcluster
+    P = json.load(open('page.json')); C = pickle.load(open('clusters.pkl', 'rb')); lab = np.load('labels_map.npy')
+    im, g, _ = load_gray(P['image']); sp = P['spacing']; inkv = float(np.mean(P['ink_rgb']))
+    boxes, feats = [], []
+    for li, ws in C.items():
+        cl = [c for w in ws for c in w]
+        if len(cl) < 3: continue
+        L = P['ruled'][li]
+        for i, c in enumerate(cl):
+            if c['x1'] - c['x0'] > 1.6 * sp: continue                 # long joined groups: label those in grid.png
+            a = box_alpha(c, g, lab, P['bg'], inkv)
+            if a.sum() < 4: continue
+            geo = np.array([c['y1'] - c['y0'], c['y1'] - L, c['x1'] - c['x0']], float) / sp
+            parts = min(3, components(a)[1])                          # i, j, ä have more than one piece
+            feats.append(np.concatenate([_norm(a).ravel(), geo * np.array([2.2, 2.2, 1.0]), [0.6 * parts]]))
+            boxes.append((li, i, c))
+    if len(boxes) < 4: fail('too few letter boxes to group - use grid instead')
+    F = np.array(feats)
+    ids = fcluster(linkage(F, method='average'), threshold, criterion='distance')
+    groups = {}
+    for k, b, f in zip(ids, boxes, F): groups.setdefault(int(k), []).append((b, f))
+    groups = sorted((v for v in groups.values() if len(v) >= 2), key=len, reverse=True)
+    out = {}
+    for n, mem in enumerate(groups, 1):
+        cen = np.mean([f for _, f in mem], axis=0)
+        mem.sort(key=lambda bf: -float(np.linalg.norm(bf[1] - cen)))   # most unusual first
+        out[str(n)] = [[b[0], b[1]] for b, _ in mem]
+    json.dump(out, open('clusters.json', 'w'))
+    # picture: one row per group, its most unusual members numbered
+    f = 46 / sp; top, bot = 1.0 * sp, 0.45 * sp; rh = int((top + bot) * f) + 18
+    Fn = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', 13) if os.path.exists('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf') else ImageFont.load_default()
+    cw, cols = 760, 2; rows = (len(groups) + cols - 1) // cols
+    sheet_ = Image.new('L', (cw * cols, max(1, rows) * rh), 255); d = ImageDraw.Draw(sheet_)
+    for n, mem in enumerate(groups):
+        X, Y = (n // rows) * cw, (n % rows) * rh
+        d.text((X + 4, Y + rh // 3), f'C{n + 1}', fill=0, font=Fn); d.text((X + 4, Y + rh // 3 + 15), f'({len(mem)})', fill=90, font=Fn)
+        x = X + 52
+        for j, ((li, i, c), _) in enumerate(mem[:show]):
+            L = P['ruled'][li]
+            crop = im.convert('L').crop((c['x0'] - 2, int(L - top), c['x1'] + 2, int(L + bot)))
+            crop = crop.resize((max(1, int(crop.width * f)), int((top + bot) * f)), Image.LANCZOS)
+            if x + crop.width > X + cw - 8: break
+            sheet_.paste(crop, (x, Y + 14)); d.text((x, Y), str(j), fill=0, font=Fn)
+            x += crop.width + 10
+        d.line([X, Y + rh - 1, X + cw - 10, Y + rh - 1], fill=200)
+    sheet_.save('clusters.png')
+    n_in = sum(len(m) for m in groups)
+    print(f'clusters.png: {len(groups)} groups with {n_in} of {len(boxes)} boxes (most unusual members shown first). '
+          'Label a group with {"cluster": N, "token": "e"} in labels.json; add "except": [numbers] for members that '
+          'are a different letter; skip groups that are mixed or unclear.')
+
+
 # ---------------------------------------------------------------- extract
 def extract(labels_path, text_path=None):
     for f, h in (('page.json', 'run analyze first'), ('clusters.pkl', 'run segment first'), (labels_path, 'write the labels first')):
@@ -363,6 +493,20 @@ def extract(labels_path, text_path=None):
     labels = json.load(open(labels_path, encoding='utf-8'))
     paper = P['bg']; inkv = float(np.mean(P['ink_rgb']))
     glyphs = {}
+    # labels by group (cluster) fill the boxes that no line label covers
+    explicit = {(int(e['line']), int(k)) for e in labels if 'line' in e
+                for k in (range(len(e['tokens'].split())) if 'tokens' in e else e['map'])}
+    by_line = {}
+    for e in labels:
+        if 'cluster' not in e: continue
+        need('clusters.json', 'run cluster first')
+        CJ = json.load(open('clusters.json'))
+        if str(e['cluster']) not in CJ: fail(f'cluster {e["cluster"]} does not exist (see clusters.png)')
+        skip = set(int(x) for x in e.get('except', []))
+        for j, (li, i) in enumerate(CJ[str(e['cluster'])]):
+            if j in skip or (li, i) in explicit: continue
+            by_line.setdefault(li, {})[str(i)] = e['token']
+    labels = [e for e in labels if 'cluster' not in e] + [dict(line=li, map=m) for li, m in by_line.items()]
     for entry in labels:
         li = int(entry['line'])
         if li not in C: fail(f'line {li} has no letter groups (see the segment list)')
@@ -409,6 +553,9 @@ def check_labels(glyphs):
     if len(xs) < 5: return []
     xh = float(np.median([g['a'].shape[0] for g in xs]))
     base = float(np.median([g['dy'] + g['a'].shape[0] for g in xs]))
+    tall = [g['a'].shape[0] for k in ASC for g in singles.get(k, [])]
+    asc_h = float(np.median(tall)) if len(tall) >= 3 else 1.5 * xh     # this writer's usual ascender height
+    small = lambda h: h < 1.08 * xh and h < 0.8 * asc_h
     out = []
     for k, v in singles.items():
         ws = np.array([g['a'].shape[1] for g in v], float); mw = float(np.median(ws))
@@ -417,11 +564,11 @@ def check_labels(glyphs):
             if k in XH and h > 1.6 * xh: why = 'too tall for a small letter'
             elif k in XH and bottom > base + 0.45 * xh: why = 'reaches below the line'
             elif k in DESC and bottom < base + 0.25 * xh: why = 'has no part below the line'
-            elif (k in ASC - {'t'} or k.isupper() or k.isdigit()) and h < 1.2 * xh and k.lower() not in LIKE_UPPER:
+            elif (k in ASC or k.isupper() or k.isdigit()) and small(h) and k.lower() not in LIKE_UPPER:
                 why = 'as small as a small letter'
-            elif k == 't' and h < 1.05 * xh: why = 'as small as a small letter'
             elif k in XH and top < base - 1.7 * xh: why = 'sits too high'
-            elif len(v) >= 3 and (w > 1.8 * mw or w < 0.45 * mw): why = 'much wider or narrower than its other samples'
+            elif len(v) >= 3 and k not in 'lIi1j!f' and (w > 2.0 * mw or w < 0.4 * mw):
+                why = 'much wider or narrower than its other samples'
             if why and 'src' in g: out.append((g['src'], k, why))
     return sorted(out)
 
@@ -1075,7 +1222,7 @@ def load_template(path, W, H, P):
 
 # ---------------------------------------------------------------- render
 def render(text_path, out_prefix, seed=3, letter_gap=None, word_gap=None, cleanup_path=None, neat=0.0,
-           vary=0.5, lang='auto', heading='plain', template=None, font='auto', page_width_mm=None):
+           vary=0.5, lang='auto', heading='plain', template=None, font='auto', page_width_mm=None, ink_color=None):
     for f, h in (('page.json', 'run analyze first'), ('clusters.pkl', 'run segment first'),
                  ('glyphs.pkl', 'run extract first'), (text_path, 'write the text first')):
         need(f, h)
@@ -1176,7 +1323,7 @@ def render(text_path, out_prefix, seed=3, letter_gap=None, word_gap=None, cleanu
             if wd <= room: return items, wd, word[pos:]
         return None
 
-    row = 0; slope = 0.0
+    row = 0; slope = 0.0; hyph_rows = []
 
     def next_row():
         nonlocal dark, row, slope
@@ -1203,11 +1350,16 @@ def render(text_path, out_prefix, seed=3, letter_gap=None, word_gap=None, cleanu
                     draw(items, x, ruled[row]); x += wd + rnd.uniform(*word_gap); rest = ''
                     continue
                 fresh = x <= line_start + 0.1 * sp + 1
-                part = best_prefix(rest, right - x) if right - x > 2.5 * M['xh'] else None
+                # hyphenate like a student would: only long words, only when the gap at the end of the line
+                # would otherwise be big, and never on two lines in a row
+                room = right - x
+                worth = (sum(c.isalpha() for c in rest) >= 8 and room > max(2.5 * M['xh'], 0.15 * (right - line_start))
+                         and hyph_rows[-1:] != [row - 1])
+                part = best_prefix(rest, room) if worth else None
                 if part is None and fresh:          # longer than a whole line: break it anywhere
                     part = best_prefix(rest, right - x, force=True)
                 if part:
-                    draw(part[0], x, ruled[row]); rest = part[2]; n_hyph += 1
+                    draw(part[0], x, ruled[row]); rest = part[2]; n_hyph += 1; hyph_rows.append(row)
                 elif fresh:                          # not even one letter fits: write it anyway
                     draw(items, x, ruled[row]); rest = ''
                     continue
@@ -1241,7 +1393,7 @@ def render(text_path, out_prefix, seed=3, letter_gap=None, word_gap=None, cleanu
         row += 1  # one empty line after every block, like the reference page
     # paint pages
     files = []
-    ink = np.array(P['ink_rgb']); paper = np.array(P['bg_rgb']); linec = np.array(P['line_rgb'] or [218, 218, 218])
+    ink = np.array(parse_ink(ink_color) if ink_color else P['ink_rgb']); paper = np.array(P['bg_rgb']); linec = np.array(P['line_rgb'] or [218, 218, 218])
     for pi, dark in enumerate(pages):
         if bg_img is not None:
             img = bg_img.copy()
@@ -1265,6 +1417,18 @@ def render(text_path, out_prefix, seed=3, letter_gap=None, word_gap=None, cleanu
     print('derived from your own strokes:', ''.join(sorted(used_der)) or '-')
     print(f'fallback font ({FB.name}, leaned to match) used for:', ''.join(sorted(used_fb)) or '-')
     print('written:', f'{out_prefix}.pdf', 'and png')
+
+
+INKS = {'black': (28, 28, 34), 'blue': (32, 52, 150), 'darkblue': (25, 35, 95), 'royalblue': (40, 70, 190),
+        'red': (190, 30, 40), 'green': (20, 110, 60), 'grey': (90, 90, 95), 'gray': (90, 90, 95)}
+
+
+def parse_ink(v):
+    v = v.strip().lower()
+    if v in INKS: return INKS[v]
+    m = re.fullmatch(r'#?([0-9a-f]{6})', v)
+    if not m: fail(f'--ink: use one of {", ".join(INKS)} or a colour like #1a2b8c')
+    return tuple(int(m.group(1)[i:i + 2], 16) for i in (0, 2, 4))
 
 
 USAGE_ERR = 'usage: see the top of hw.py (python3 hw.py with no arguments prints it)'
@@ -1293,6 +1457,8 @@ def main(a):
         try: lines = [int(x) for x in rest[0].split(',')]
         except ValueError: fail('grid wants line numbers like 3,7,9')
         grid(lines)
+    elif cmd == 'cluster':
+        cluster(opt('--threshold', 0.5, float))
     elif cmd == 'extract':
         t = opt('--text')
         if len(rest) != 1: fail('extract <labels.json> [--text text.txt]')
@@ -1309,7 +1475,7 @@ def main(a):
         o = dict(seed=opt('--seed', 3, int), letter_gap=opt('--letter-gap', None, pair), word_gap=opt('--word-gap', None, pair),
                  cleanup_path=opt('--cleanup'), neat=opt('--neat', 0.0, float), vary=opt('--vary', 0.5, float),
                  lang=opt('--lang', 'auto'), heading=opt('--heading', 'plain'), template=opt('--template'),
-                 font=opt('--font', 'auto'), page_width_mm=opt('--page-width-mm', None, float))
+                 font=opt('--font', 'auto'), page_width_mm=opt('--page-width-mm', None, float), ink_color=opt('--ink'))
         if o['heading'] not in ('plain', 'underline'): fail('--heading is plain or underline')
         if len(rest) != 2: fail('render <text.txt> <out_prefix> [options]')
         render(rest[0], rest[1], **o)

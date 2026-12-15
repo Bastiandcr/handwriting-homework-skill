@@ -25,7 +25,9 @@ TEXT = [
 
 
 def make_sample(path, W=1240, H=1754, spacing=60, first=220, margin=150, angle=0.0, bend=0.0,
-                light=0.0, squared=False, size=None, text=TEXT, every=1, seed=1):
+                light=0.0, squared=False, size=None, text=TEXT, every=1, seed=1, rough=False, tilt=0.0):
+    """rough: every letter a little rotated, scaled, shifted and bolder or thinner, plus blur and noise,
+    so the tests do not only see perfect font letters. tilt: camera tilted forward (top of the page wider)."""
     rnd = np.random.RandomState(seed)
     paper, line, ink = (250, 250, 248), (190, 196, 205), (25, 30, 70)
     im = Image.new('RGB', (W, H), paper); d = ImageDraw.Draw(im)
@@ -49,8 +51,21 @@ def make_sample(path, W=1240, H=1754, spacing=60, first=220, margin=150, angle=0
         for word in row.split():
             for ch in word:
                 bb = F.getbbox(ch)
-                d.text((x - bb[0], base), ch, fill=ink, font=F, anchor='ls')
-                x += (bb[2] - bb[0]) + 5 + rnd.randint(0, 3)
+                if not rough:
+                    d.text((x - bb[0], base), ch, fill=ink, font=F, anchor='ls')
+                    x += (bb[2] - bb[0]) + 5 + rnd.randint(0, 3)
+                else:
+                    s_ = 1 + rnd.uniform(-0.1, 0.1)
+                    Fi = ImageFont.truetype(WRITER_FONT, max(8, int(F.size * s_)))
+                    n = int(F.size * 2.4)
+                    lay = Image.new('L', (n, n), 0); ld = ImageDraw.Draw(lay)
+                    ld.text((n // 2, n // 2), ch, fill=255, font=Fi, anchor='ls', stroke_width=int(rnd.rand() < 0.3))
+                    lay = lay.rotate(rnd.uniform(-7, 7), resample=Image.BICUBIC, center=(n // 2, n // 2))
+                    bx = lay.getbbox()
+                    if bx is None: continue
+                    dy = rnd.uniform(-0.04, 0.04) * spacing
+                    im.paste(Image.new('RGB', lay.size, ink), (int(x - bx[0]), int(base - n // 2 + dy)), lay)
+                    x += (bx[2] - bx[0]) + 3 + rnd.randint(0, 5)
                 toks.append(ch)
             x += int(0.55 * spacing)
         labels.append(dict(line=k, tokens=' '.join(toks)))   # index among the lines written on
@@ -63,11 +78,26 @@ def make_sample(path, W=1240, H=1754, spacing=60, first=220, margin=150, angle=0
     if light:     # uneven lighting: darker toward one corner
         Y, X = np.mgrid[0:H, 0:W]
         a = a * (1 - light * (X / W * 0.6 + Y / H * 0.4))[..., None]
+    if rough:
+        from scipy import ndimage as nd
+        a = nd.gaussian_filter(a, (0.7, 0.7, 0)) + rnd.normal(0, 4, a.shape)
     im = Image.fromarray(a.clip(0, 255).astype(np.uint8))
+    if tilt:      # perspective: top edge wider than the bottom edge, as with a phone held at an angle
+        k = tilt * W
+        coeffs = _perspective([(0, 0), (W, 0), (W, H), (0, H)], [(-k, 0), (W + k, 0), (W - k, H), (k, H)])
+        im = im.transform((W, H), Image.PERSPECTIVE, coeffs, Image.BICUBIC, fillcolor=paper)
     if angle:
         im = im.rotate(angle, resample=Image.BICUBIC, fillcolor=paper)
     im.save(path)
     return labels
+
+
+def _perspective(dst, src):
+    """Coefficients for PIL's PERSPECTIVE transform mapping output points dst to input points src."""
+    A, b = [], []
+    for (x, y), (u, v) in zip(dst, src):
+        A += [[x, y, 1, 0, 0, 0, -u * x, -u * y], [0, 0, 0, x, y, 1, -v * x, -v * y]]; b += [u, v]
+    return list(np.linalg.solve(np.array(A, float), np.array(b, float)))
 
 
 if __name__ == '__main__':
