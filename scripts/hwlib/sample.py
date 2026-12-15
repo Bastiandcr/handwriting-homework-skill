@@ -5,7 +5,7 @@ from PIL import Image, ImageDraw, ImageFont
 from scipy import ndimage as nd
 from .common import *  # noqa: F401,F403
 from .common import _norm  # noqa: F401
-from .photo import fix_photo, light_mask
+from .photo import fix_photo, light_mask, find_dot_grid
 
 
 def analyze(img_path, fix=True):
@@ -44,6 +44,13 @@ def analyze(img_path, fix=True):
         ruled = [r for r in ruled if r >= start - 1]
     else:
         ruled = []
+    dots = None
+    if not ruled:                      # no ruled lines: dotted paper? then the rows of dots are the lines
+        dots = find_dot_grid(g)
+        if dots:
+            spacing = dots['dy']; thick = 1; line_gray = dots['gray']
+            ruled = [dots['y0'] + k * spacing for k in range(int((H - dots['y0']) / spacing) + 1)]
+            notes.append(f'dotted paper: dots every {spacing:.1f} px, the rows of dots are used as lines')
     # vertical lines: a margin, or the columns of squared paper
     lightc = light.mean(axis=0)
     vcols = np.where(lightc > 0.7)[0]
@@ -69,7 +76,9 @@ def analyze(img_path, fix=True):
     page = dict(image=os.path.abspath(img_path), source=src, W=W, H=H, bg=bg,
                 bg_rgb=[float(x) for x in np.median(rgb.reshape(-1, 3), axis=0)],
                 ruled=ruled, spacing=spacing, line_thickness=thick, line_rgb=line_rgb, vlines=vl,
-                ink_threshold=ink_thr, ink_rgb=ink_rgb, squared=squared)
+                ink_threshold=ink_thr, ink_rgb=ink_rgb, squared=squared, dots=dots)
+    if dots:
+        page['line_rgb'] = [dots['gray']] * 3
     # page size: from the PDF, else guessed from the aspect ratio (A4 / Letter), for the PDF output
     if page_mm: page['page_mm'] = list(page_mm); page['page_mm_source'] = 'pdf'
     else:
@@ -99,9 +108,10 @@ def analyze(img_path, fix=True):
     json.dump(page, open('page.json', 'w'), indent=1)
     margins = [round(v['x']) for v in vl if v['margin']]
     print(f'page {W}x{H} ({page["page_mm_source"]}), {len(page["ruled"])} writing lines, spacing {page["spacing"]}, '
-          f'first {page["ruled"][0] if page["ruled"] else None}, line colour {line_rgb}, ink {[round(c) for c in ink_rgb]}, '
+          f'first {page["ruled"][0] if page["ruled"] else None}, line colour {page['line_rgb']}, ink {[round(c) for c in ink_rgb]}, '
           f'margins {margins}' + (f', squared paper ({squared:.0f} px)' if squared else ''))
-    for nt in notes: print('fixed:', nt, '->', os.path.basename(page['image']) if 'every' not in nt else '')
+    for nt in notes:
+        print('fixed:', nt, '->', os.path.basename(page['image'])) if 'every' not in nt and 'dotted' not in nt else print('found:', nt)
     if os.path.splitext(src)[1].lower() in ('.jpg', '.jpeg', '.heic', '.webp'):
         print('note: JPG/HEIC photos wash out the colour of thin strokes (blue can turn grey). If the ink colour above '
               'looks wrong, render with --ink blue|black|#rrggbb, or ask for a PNG/PDF export.')
@@ -202,7 +212,7 @@ def box_alpha(c, g, lab, paper, inkv):
     return np.clip((paper - 20 - g[y0:y1, x0:x1]) / (paper - 20 - inkv), 0, 1) * nd.binary_dilation(m, iterations=2)
 
 
-def cluster(threshold=0.5, show=12):
+def cluster(threshold=0.5, show=8):
     """Group all letter boxes of the page by shape, size and position on the line, so whole groups can be
     labelled at once. Writes clusters.json and clusters_1.png, clusters_2.png ... (24 groups each, biggest first)."""
     for f, h in (('page.json', 'run analyze first'), ('clusters.pkl', 'run segment first')): need(f, h)
@@ -228,12 +238,9 @@ def cluster(threshold=0.5, show=12):
     groups = {}
     for k, b, f in zip(ids, boxes, F): groups.setdefault(int(k), []).append((b, f))
     groups = sorted((v for v in groups.values() if len(v) >= 2), key=len, reverse=True)
-    out = {}
-    for n, mem in enumerate(groups, 1):
+    for mem in groups:
         cen = np.mean([f for _, f in mem], axis=0)
         mem.sort(key=lambda bf: -float(np.linalg.norm(bf[1] - cen)))   # most unusual first
-        out[str(n)] = [[b[0], b[1]] for b, _ in mem]
-    json.dump(out, open('clusters.json', 'w'))
     # picture: one row per group, its most unusual members numbered
     # thumbnails sized by the writer's letters, not by the line spacing: small writing on wide lines
     # must still be big enough to tell n from u
@@ -243,9 +250,22 @@ def cluster(threshold=0.5, show=12):
     gray = im.convert('L')
     Fn = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', 13) if os.path.exists('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf') else ImageFont.load_default()
     # several pictures of 24 groups each, biggest groups first: one huge picture would be shrunk when read
-    cw, cols, per = 760, 2, 24
+    cw, cols, per = 506, 3, 36
     for old in glob.glob('clusters*.png'): os.remove(old)
     files = []
+    # within each picture similar groups sit next to each other (all e-groups together), so they can be
+    # labelled in one go with {"clusters": [..], "token": "e"}; the numbering follows the picture
+    from scipy.cluster.hierarchy import leaves_list
+    ordered = []
+    for p0 in range(0, len(groups), per):
+        page = groups[p0:p0 + per]
+        if len(page) > 2:
+            cen = np.array([np.mean([f for _, f in m], axis=0) for m in page])
+            page = [page[i] for i in leaves_list(linkage(cen, method='average'))]
+        ordered += page
+    groups = ordered
+    out = {str(n): [[b[0], b[1]] for b, _ in mem] for n, mem in enumerate(groups, 1)}
+    json.dump(out, open('clusters.json', 'w'))
     for p0 in range(0, len(groups), per):
         page = groups[p0:p0 + per]; rows = (len(page) + cols - 1) // cols
         sheet_ = Image.new('L', (cw * cols, max(1, rows) * rh), 255); d = ImageDraw.Draw(sheet_)
@@ -283,15 +303,17 @@ def extract(labels_path, text_path=None):
                 for k in (range(len(e['tokens'].split())) if 'tokens' in e else e['map'])}
     by_line = {}
     for e in labels:
-        if 'cluster' not in e: continue
+        if 'cluster' not in e and 'clusters' not in e: continue
         need('clusters.json', 'run cluster first')
         CJ = json.load(open('clusters.json'))
-        if str(e['cluster']) not in CJ: fail(f'cluster {e["cluster"]} does not exist (see clusters_1.png ...)')
-        skip = set(int(x) for x in e.get('except', []))
-        for j, (li, i) in enumerate(CJ[str(e['cluster'])]):
-            if j in skip or (li, i) in explicit: continue
-            by_line.setdefault(li, {})[str(i)] = e['token']
-    labels = [e for e in labels if 'cluster' not in e] + [dict(line=li, map=m) for li, m in by_line.items()]
+        ids = e['clusters'] if 'clusters' in e else [e['cluster']]
+        for cid in ids:
+            if str(cid) not in CJ: fail(f'cluster {cid} does not exist (see clusters_1.png ...)')
+            skip = set(int(x) for x in e.get('except', [])) if len(ids) == 1 else set()
+            for j, (li, i) in enumerate(CJ[str(cid)]):
+                if j in skip or (li, i) in explicit: continue
+                by_line.setdefault(li, {})[str(i)] = e['token']
+    labels = [e for e in labels if 'cluster' not in e and 'clusters' not in e] + [dict(line=li, map=m) for li, m in by_line.items()]
     for entry in labels:
         li = int(entry['line'])
         if li not in C: fail(f'line {li} has no letter groups (see the segment list)')
@@ -341,6 +363,13 @@ def check_labels(glyphs):
     tall = [g['a'].shape[0] for k in ASC for g in singles.get(k, [])]
     asc_h = float(np.median(tall)) if len(tall) >= 3 else 1.5 * xh     # this writer's usual ascender height
     small = lambda h: h < 1.08 * xh and h < 0.8 * asc_h
+    # typical width of one letter: small letters and capitals separately (m, w, M, W are wide by nature)
+    WIDE = set('mwMW')
+    lw = [g['a'].shape[1] for k, v in singles.items() if k.islower() and k not in WIDE | set('lijtf') for g in v]
+    cw = [g['a'].shape[1] for k, v in singles.items() if (k.isupper() or k.isdigit()) and k not in WIDE for g in v]
+    lw_m = float(np.median(lw)) if lw else xh
+    cw_m = float(np.median(cw)) if len(cw) >= 3 else 1.3 * lw_m
+    typical_w = lambda k: cw_m if (k.isupper() or k.isdigit()) else lw_m
     out = []
     for k, v in singles.items():
         ws = np.array([g['a'].shape[1] for g in v], float); mw = float(np.median(ws))
@@ -354,7 +383,18 @@ def check_labels(glyphs):
             elif k in XH and top < base - 1.7 * xh: why = 'sits too high'
             elif len(v) >= 3 and k not in 'lIi1j!f' and (w > 2.0 * mw or w < 0.4 * mw):
                 why = 'much wider or narrower than its other samples'
+            elif k not in WIDE and (w > 1.6 * mw if len(v) >= 3 and k not in 'lIi1j!ft' else w > 1.75 * typical_w(k)):
+                why = 'about two letters wide (two joined letters?)'
             if why and 'src' in g: out.append((g['src'], k, why))
+    # shape: a sample that looks like none of the other samples of its letter
+    for k, v in singles.items():
+        if len(v) < 3: continue
+        D = np.array([_norm(g['a']).ravel() for g in v]); S = D @ D.T
+        sim = (S.sum(1) - 1) / (len(v) - 1)
+        lim = min(0.3, float(np.median(sim)) - 0.3)
+        for g, sm in zip(v, sim):
+            if sm < lim and 'src' in g and not any(o[0] == g['src'] for o in out):
+                out.append((g['src'], k, 'looks unlike its other samples'))
     return sorted(out)
 
 
@@ -438,3 +478,118 @@ def save_profile(zip_path):
 def preview(page):
     im = Image.open(page).convert('L'); f = 1000 / im.width
     im.resize((1000, int(im.height * f)), Image.LANCZOS).save('preview.png'); print('preview.png written')
+
+
+# ---------------------------------------------------------------- wish line: the user writes the missing letters
+WISH_WORDS = {
+    'de': ('Apfel Baum Dach Esel Fisch Garten Haus Insel Jacke Kuchen Lampe Maus Nase Ofen Pferd Quelle Regen Sonne '
+           'Tisch Uhr Vogel Wolke Xylofon Yoga Zebra Ärger Öl Übung Boxkampf Quiz Hexe Taxi Typ Joghurt Vulkan '
+           'Straße Fuß groß weiß Bär Käse König schön Tür Glück kalt bunt frech witzig Juli Pyjama Zwerg Wal '
+           'Qualle Clown Mixer Yak Ziege Woche viel jung'),
+    'en': ('Apple Bird Cat Dog Egg Fish Goat House Ice Jam King Lamp Moon Nose Owl Pig Queen Rain Sun Tree Umbrella '
+           'Van Wolf Xray Yak Zebra quick brown fox jumps over lazy dog wizard jinx boxing quiz vivid hymn '
+           'zigzag kayak jewel'),
+}
+
+
+def needed_chars(glyphs, text):
+    """Characters of the text that have no (or too few) samples and cannot be built from the writer's strokes."""
+    from collections import Counter
+    from .common import ACCENTS, UMLAUT
+    used = Counter(c for c in text if c.isalnum())
+    single = {k: len(v) for k, v in glyphs.items() if len(k) == 1}
+    inside = set(''.join(k for k in glyphs if len(k) > 1))
+    out = []
+    for c in sorted(used, key=lambda c: -used[c]):
+        have = single.get(c, 0)
+        if c in UMLAUT and single.get(UMLAUT[c]): continue
+        if c in ACCENTS and single.get(ACCENTS[c][0]): continue
+        if c.isupper() and c.lower() in LIKE_UPPER and single.get(c.lower()): continue
+        if c == '0' and single.get('O') or c == '1' and (single.get('l') or single.get('I')): continue
+        want = 2 if (c.islower() or c == 'ß') else 1
+        if have < want and not (c in inside and have): out.append(c)
+    return out
+
+
+def wishline(text_path, lang=None, out='wish.txt'):
+    """A few short words to write by hand that contain exactly the characters still missing: one handwritten
+    line replaces almost all font letters. Writes wish.txt (one line per row to write)."""
+    need('glyphs.pkl', 'run extract first'); need(text_path, 'write the text first')
+    from .layout import guess_lang
+    text = open(text_path, encoding='utf-8').read()
+    G = pickle.load(open('glyphs.pkl', 'rb'))
+    miss = needed_chars(G, text)
+    if not miss:
+        print('wish line: nothing missing - every character of the text has samples.'); return
+    lang = lang or guess_lang(text); words = WISH_WORDS.get(lang, WISH_WORDS['de']).split()
+    todo = set(miss); chosen = []
+    digits = ''.join(c for c in miss if c.isdigit()); todo -= set(digits)
+    while todo:                                    # greedy: the word that covers most missing characters
+        best = max(words, key=lambda w: (len(set(w) & todo), -len(w)))
+        if not set(best) & todo: break
+        chosen.append(best); todo -= set(best); words.remove(best)
+    rows, row = [], []
+    for w in chosen:
+        row.append(w)
+        if len(row) == 5: rows.append(' '.join(row)); row = []
+    if row: rows.append(' '.join(row))
+    if digits: rows.append(' '.join(digits))
+    if todo: rows.append(' '.join(sorted(todo)))   # characters no word covers: write them alone
+    open(out, 'w', encoding='utf-8').write('\n'.join(rows) + '\n')
+    print('missing:', ''.join(miss))
+    print('wish line (saved in wish.txt) - ask the user to write this on their usual paper, one row per line,')
+    print('with their normal pen and size, letters a little apart, then photograph or export it:')
+    for r in rows: print('   ', r)
+
+
+def autolabel(wish_path):
+    """Label a photographed wish line automatically: its text is known, so each written line whose letter boxes
+    match the letters of a wish row gets those letters as labels. Writes labels.json."""
+    for f, h in (('page.json', 'run analyze first'), ('clusters.pkl', 'run segment first'), (wish_path, 'give wish.txt')): need(f, h)
+    C = pickle.load(open('clusters.pkl', 'rb'))
+    rows = [r.strip() for r in open(wish_path, encoding='utf-8').read().splitlines() if r.strip()]
+    lines = [li for li in sorted(C) if sum(len(w) for w in C[li]) >= 1]
+    labels, bad = [], []
+    for k, r in enumerate(rows):
+        toks = [c for c in r if not c.isspace()]
+        # the k-th written line, or any later one with the right number of boxes
+        cand = [li for li in lines if sum(len(w) for w in C[li]) == len(toks)]
+        li = lines[k] if k < len(lines) and lines[k] in cand else (cand[0] if cand else None)
+        if li is None:
+            bad.append(r); continue
+        lines.remove(li); labels.append(dict(line=li, tokens=' '.join(toks)))
+    json.dump(labels, open('labels.json', 'w', encoding='utf-8'), ensure_ascii=False)
+    print(f'labels.json: {len(labels)} of {len(rows)} wish rows labelled automatically.')
+    if bad:
+        print('not matched (letters touch or a stroke broke apart) - label these with grid:', ' | '.join(bad))
+
+
+def merge(other):
+    """Add the letters cut out in another work folder (a wish line, a second sample page) to glyphs.pkl here,
+    scaled to the same letter size."""
+    need('glyphs.pkl', 'run extract here first'); need(os.path.join(other, 'glyphs.pkl'), f'run extract in {other} first')
+    G = pickle.load(open('glyphs.pkl', 'rb')); O = pickle.load(open(os.path.join(other, 'glyphs.pkl'), 'rb'))
+    P = json.load(open('page.json')); PO = json.load(open(os.path.join(other, 'page.json')))
+
+    def xheight(D):
+        h = [g['a'].shape[0] for k in XH for g in D.get(k, [])]
+        return float(np.median(h)) if len(h) >= 3 else None
+    a, b = xheight(G), xheight(O)
+    f = a / b if a and b else P['spacing'] / PO['spacing']
+    off = 1000 * (1 + max([g['line'] for v in G.values() for g in v if g.get('line', 0) >= 1000] + [0]) // 1000)
+    # same pen: another photo or pen gives thinner or paler strokes; bring them to this page's pen width and darkness
+    pen = [stroke_width(g['a']) for k in XH for g in G.get(k, [])[:8]]
+    pen = float(np.median(pen)) if pen else None
+    n = 0
+    for k, v in O.items():
+        for g in v:
+            al = resize_alpha(g['a'], h=g['a'].shape[0] * f, w=g['a'].shape[1] * f) if abs(f - 1) > 0.02 else g['a']
+            if pen and len(k) == 1 and k not in PUNCT and abs(stroke_width(al) / pen - 1) > 0.15:
+                bottom = g['dy'] * f + al.shape[0]; al = match_weight(al, pen)
+                g = dict(g, dy=(bottom - al.shape[0]) / f)
+            ink = al[al > 0.1]
+            if ink.size: al = np.clip(al / max(0.3, float(np.percentile(ink, 95))), 0, 1)
+            G.setdefault(k, []).append(dict(a=al, dy=g['dy'] * f, w=al.shape[1], line=off + g['line']))
+            n += 1
+    pickle.dump(G, open('glyphs.pkl', 'wb'))
+    print(f'merged {n} samples from {other} (scaled x{f:.2f} to this letter size):', {k: len(v) for k, v in sorted(O.items())})

@@ -316,7 +316,14 @@ def render(text_path, out_prefix, seed=3, letter_gap=None, word_gap=None, cleanu
         else:
             img = np.ones((H, W, 3)) * paper
             t = P['line_thickness']
-            for r in P.get('ruled_all', P['ruled']):
+            if P.get('dots'):        # dotted paper: draw the dots, not lines
+                dd = P['dots']; r = max(1.0, dd['r'])
+                yy, xx = np.mgrid[0:H, 0:W]
+                fy = (yy - dd['y0']) - np.round((yy - dd['y0']) / dd['dy']) * dd['dy']
+                fx = (xx - dd['x0']) - np.round((xx - dd['x0']) / dd['dx']) * dd['dx']
+                cov = np.clip(r + 0.5 - np.sqrt(fx * fx + fy * fy), 0, 1)[..., None]
+                img = img * (1 - cov) + linec * cov
+            for r in ([] if P.get('dots') else P.get('ruled_all', P['ruled'])):
                 y = int(round(r - t / 2))
                 if 0 <= y < H: img[y:y + t, :] = linec
             for v in P['vlines']:

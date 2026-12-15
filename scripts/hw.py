@@ -11,6 +11,9 @@ Subcommands (run in a work folder, e.g. ./hw_work):
   grid     <lines, e.g. 3,7,9>          -> grid.png    (up to 3 lines as written, enlarged, numbered letter groups)
   extract  <labels.json> [--text t.txt] -> glyphs.pkl  (letter samples); flags labels that look wrong;
                                            with --text: which letters of t.txt still lack samples
+  wishline --text t.txt [--lang de]     -> wish.txt: a few words with exactly the missing characters, for the user to write
+  autolabel <wish.txt>                  -> labels.json for a photographed wish line (its text is known)
+  merge    <other work folder>          -> adds the letters cut out there (wish line, 2nd page) to glyphs.pkl here
   sheet    [--text t.txt] [--key e]     -> sheet.png   (up to 8 samples per letter t.txt uses; --key: all samples of one letter)
   preview  <page.png>                   -> preview.png (small copy of a rendered page for checking)
   profile  <out.zip>                    -> a personal copy of this skill with the user's letters built in (profile/)
@@ -25,7 +28,7 @@ Requires: numpy, pillow, scipy. Optional: pyphen (hyphenation), pdftoppm (PDF in
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # python3 -I leaves the script folder off the path
 from hwlib.common import fail  # noqa: E402
-from hwlib.sample import analyze, segment, grid, cluster, extract, sheet, preview, save_profile  # noqa: E402
+from hwlib.sample import analyze, segment, grid, cluster, extract, sheet, preview, save_profile, wishline, autolabel, merge  # noqa: E402
 from hwlib.layout import render  # noqa: E402
 
 
@@ -54,6 +57,16 @@ def main(a):
         grid(lines)
     elif cmd == 'cluster':
         cluster(opt('--threshold', 0.5, float))
+    elif cmd == 'wishline':
+        t = opt('--text'); lang = opt('--lang')
+        if not t: fail('wishline --text text.txt [--lang de]')
+        wishline(t, lang)
+    elif cmd == 'autolabel':
+        if len(rest) != 1: fail('autolabel <wish.txt>')
+        autolabel(rest[0])
+    elif cmd == 'merge':
+        if len(rest) != 1: fail('merge <other work folder>')
+        merge(rest[0])
     elif cmd == 'extract':
         t = opt('--text')
         if len(rest) != 1: fail('extract <labels.json> [--text text.txt]')

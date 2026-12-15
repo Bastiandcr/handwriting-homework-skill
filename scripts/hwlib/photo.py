@@ -163,3 +163,35 @@ def fix_photo(path):
     out = os.path.abspath(os.path.splitext(os.path.basename(path))[0] + '_fixed.png')
     Image.fromarray(rgb.clip(0, 255).astype(np.uint8)).save(out)
     return out, notes
+
+
+def find_dot_grid(g):
+    """Dotted paper (bullet journal, Goodnotes "dotted"): small grey dots on a regular lattice.
+    Returns dict(y0, dy, x0, dx, r, gray) or None. Dots right next to ink are ignored (JPG edges look like dots)."""
+    bg = float(np.median(g)); H, W = g.shape
+    ink = nd.binary_dilation(g < min(150, bg - 60), iterations=5)
+    lab, n = nd.label((g < bg - 25) & ~ink)
+    cands = [s for s in nd.find_objects(lab) if 2 <= s[0].stop - s[0].start <= 9 and s[1].stop - s[1].start <= 9]
+    if len(cands) < 100: return None
+    ys = np.array([(s[0].start + s[0].stop - 1) / 2 for s in cands]); xs = np.array([(s[1].start + s[1].stop - 1) / 2 for s in cands])
+
+    def period(v, size):
+        h = np.bincount(np.round(v).astype(int), minlength=size).astype(float)
+        h = nd.gaussian_filter1d(h, 1.0); h -= h.mean()
+        ac = np.correlate(h, h, 'full')[len(h) - 1:]
+        lo, hi = 12, min(200, size // 4)
+        lag = int(np.argmax(ac[lo:hi]) + lo)
+        return lag, float(ac[lag] / ac[0]) if ac[0] else 0.0
+
+    dy, qy = period(ys, H); dx, qx = period(xs, W)
+    if min(qy, qx) < 0.5 or abs(dy - dx) > 0.15 * max(dy, dx): return None
+    # refine the spacing to sub-pixel and find where the lattice starts (circular mean of the positions)
+    def phase(v, d):
+        ang = 2 * np.pi * (v % d) / d
+        return float((np.angle(np.mean(np.exp(1j * ang))) % (2 * np.pi)) / (2 * np.pi) * d)
+    for _ in range(2):
+        k = np.round((ys - phase(ys, dy)) / dy); dy = float(np.polyfit(k, ys, 1)[0]) if np.ptp(k) > 3 else dy
+        k = np.round((xs - phase(xs, dx)) / dx); dx = float(np.polyfit(k, xs, 1)[0]) if np.ptp(k) > 3 else dx
+    sizes = [max(s[0].stop - s[0].start, s[1].stop - s[1].start) for s in cands]
+    gray = float(np.median([g[s].min() for s in cands]))
+    return dict(y0=phase(ys, dy), dy=dy, x0=phase(xs, dx), dx=dx, r=float(np.median(sizes)) / 2, gray=gray)

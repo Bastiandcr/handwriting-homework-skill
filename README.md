@@ -7,9 +7,9 @@ A [Claude skill](https://docs.claude.com/en/docs/agents-and-tools/agent-skills/o
 **What it does not do:** math formulas, calculations, drawings, tables, crossings-out. It writes running text and bullet lists.
 
 ## How it works
-1. **Your handwriting first.** Claude asks for something you already wrote by hand, e.g. an old essay or notes, on the lined or squared template you use (PNG, JPG or PDF). More text gives a more natural result.
+1. **Your handwriting first.** Claude asks for something you already wrote by hand, e.g. an old essay or notes, on the lined, squared or dotted template you use (PNG, JPG or PDF). More text gives a more natural result.
 2. **Measure the paper.** Phone photos are corrected first (uneven light, rotation, bent paper, a camera held at an angle). Page size, line spacing, line colour, margins, squared paper, writing on every second line and ink colour are measured from your page.
-3. **Cut out your letters.** All letters of your sample are sorted into groups of the same shape, so Claude names a whole group at once ("these 20 are all e") and only reads single lines for the rest. Labels whose shape does not fit (an `a` reaching below the line, a `b` as small as an `o`) are flagged automatically. Several variants are kept per letter.
+3. **Cut out your letters.** All letters of your sample are sorted into groups of the same shape, so Claude names a whole group at once ("these 20 are all e") and only reads single lines for the rest. Labels whose shape does not fit (an `a` reaching below the line, a `b` as small as an `o`) are flagged automatically. Several variants are kept per letter. A sample that is about two letters wide (two joined letters labelled as one) is flagged too.
 4. **Question round.** Claude asks for:
    - subject, task type, grade level and length
    - vocabulary level, tone and sentence style
@@ -29,6 +29,8 @@ A [Claude skill](https://docs.claude.com/en/docs/agents-and-tools/agent-skills/o
 
 Characters that are missing from your document are rebuilt from your own strokes: dots from your i-dots, `! 1 I l` from your l, brackets and dashes with your pen width, umlaut dots from your i-dots, accents (é è ê à ñ ç å š) with your pen width. Only what is still missing, e.g. `?`, `ß` or a capital you never wrote, comes from a fallback font: of four bundled handwriting fonts (Patrick Hand, Indie Flower, Kalam, Shadows Into Light; all OFL, see `assets/OFL-*.txt`) the one closest to your letters is chosen, leaned like your writing and sized to match it.
 
+**Wish line:** if letters still had to come from the font, Claude suggests a few short words that contain exactly those letters (e.g. "Wolke Dach Esel Maus Quiz"). You write them by hand and send a photo; Claude labels them automatically (the words are known) and adds them to your letters. A second sample page can be added the same way.
+
 **Joined-up (cursive) writing** works only partly: whole word pieces from your sample are reused, but there are no connecting strokes between letters. A page in separate letters gives the best result.
 
 ## Install
@@ -38,7 +40,7 @@ Characters that are missing from your document are rebuilt from your own strokes
 Requirements for the scripts: Python 3, `numpy`, `pillow`, `scipy` and (for hyphenation) `pyphen`: `pip install numpy pillow scipy pyphen`. PDF samples need `pdftoppm` (poppler) or PyMuPDF.
 
 ## Tests
-`python3 -m pytest tests` runs the whole pipeline on synthetic handwriting pages: a clean scan, untidy letters, a rotated, bent and unevenly lit photo, a tilted JPG photo, squared paper with every second line, a PDF in Letter size with a template, labelling by groups, deliberately wrong labels, an overlong word, the personal profile ZIP, and error messages. The test pages are generated from a handwriting font, not real handwriting.
+`python3 -m pytest tests` runs the whole pipeline on synthetic handwriting pages: a clean scan, untidy letters, a rotated, bent and unevenly lit photo, a tilted JPG photo, squared paper with every second line, dotted paper, the wish line from suggestion to merge, two joined letters labelled as one, a PDF in Letter size with a template, labelling by groups, deliberately wrong labels, an overlong word, the personal profile ZIP, and error messages. The test pages are generated from a handwriting font, not real handwriting.
 
 Code: `scripts/hw.py` is the command line; the work is in `scripts/hwlib/` (`photo`, `sample`, `letters`, `layout`, `common`).
 
@@ -55,7 +57,7 @@ Use this for your own work, and check whether your school allows AI help with ho
 Ein Claude-Skill, der bei Schreibaufgaben (Aufsatz, Kommentar, Zusammenfassung, schriftliche Antworten) in **jedem Fach und jeder Sprache** hilft. Das Ergebnis kommt als Seite in **deiner eigenen Handschrift** auf **deiner eigenen Vorlage**, z. B. einer Goodnotes-Seite. **Nicht möglich:** Formeln, Rechenwege, Zeichnungen, Tabellen.
 
 **Ablauf:**
-1. Zuerst fragt Claude nach etwas, das du schon von Hand geschrieben hast, z. B. einem alten Aufsatz oder Notizen, auf deiner üblichen Linierung oder Karierung (PNG, JPG oder PDF).
+1. Zuerst fragt Claude nach etwas, das du schon von Hand geschrieben hast, z. B. einem alten Aufsatz oder Notizen, auf deiner üblichen Linierung, Karierung oder deinem Punktraster (PNG, JPG oder PDF).
 2. Dann vermisst Claude dein Papier. Handyfotos werden vorher korrigiert: Licht, Schräglage, gewölbtes Papier, schräg gehaltene Kamera.
 3. Danach schneidet Claude deine echten Buchstaben aus. Gleich aussehende Buchstaben werden in Gruppen sortiert, damit Claude eine ganze Gruppe auf einmal benennt. Labels, die nicht zur Form passen, werden automatisch markiert.
 4. In einer Fragerunde geht es um:
@@ -74,6 +76,8 @@ Ein Claude-Skill, der bei Schreibaufgaben (Aufsatz, Kommentar, Zusammenfassung, 
 7. Am Ende prüft Claude die Seite anhand einer Checkliste.
 
 Fehlende Satzzeichen und Zeichen baut Claude aus deinen eigenen Strichen nach: Punkte aus deinen i-Punkten, `!` und `1` aus deinem l, Klammern, Striche und Akzente (é, è, ñ, ç …) in deiner Stiftbreite. Nur was dann noch fehlt, z. B. `?` oder `ß`, kommt aus der ähnlichsten von vier Handschrift-Schriften, geneigt wie deine Schrift.
+
+**Wunschzeile:** Fehlen Buchstaben, schlägt Claude ein paar kurze Wörter vor, die genau diese Buchstaben enthalten (z. B. „Wolke Dach Esel Maus Quiz“). Du schreibst sie von Hand und schickst ein Foto. Claude labelt sie automatisch und übernimmt sie in deine Buchstaben. Eine zweite Probeseite geht genauso.
 
 **Installieren:** Repository als ZIP herunterladen (grüner Button **Code** → **Download ZIP**) und **die ganze ZIP-Datei** in Claude unter Einstellungen → Fähigkeiten → Skills hochladen. Nur die `SKILL.md` hochzuladen reicht nicht: Der Skill braucht auch `scripts/hw.py` und die Schrift in `assets/`.
 

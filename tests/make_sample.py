@@ -25,7 +25,7 @@ TEXT = [
 
 
 def make_sample(path, W=1240, H=1754, spacing=60, first=220, margin=150, angle=0.0, bend=0.0,
-                light=0.0, squared=False, size=None, text=TEXT, every=1, seed=1, rough=False, tilt=0.0):
+                light=0.0, squared=False, size=None, text=TEXT, every=1, seed=1, rough=False, tilt=0.0, dotted=False):
     """rough: every letter a little rotated, scaled, shifted and bolder or thinner, plus blur and noise,
     so the tests do not only see perfect font letters. tilt: camera tilted forward (top of the page wider)."""
     rnd = np.random.RandomState(seed)
@@ -33,13 +33,17 @@ def make_sample(path, W=1240, H=1754, spacing=60, first=220, margin=150, angle=0
     im = Image.new('RGB', (W, H), paper); d = ImageDraw.Draw(im)
     step = spacing
     y = first
-    while y < H:
+    while y < H and not dotted:
         d.line([(0, y), (W, y)], fill=line, width=2); y += step
+    if dotted:    # dotted paper: grey dots on a square lattice, no lines and no margin
+        for yy in range(first % step, H, step):
+            for xx in range(12, W, step):
+                d.ellipse([xx - 2, yy - 2, xx + 2, yy + 2], fill=(175, 175, 178))
     if squared:
         x = 10
         while x < W:
             d.line([(x, 0), (x, H)], fill=line, width=2); x += step
-    else:
+    elif not dotted:
         d.line([(margin, 0), (margin, H)], fill=(225, 120, 120), width=2)
     F = ImageFont.truetype(WRITER_FONT, size or int(spacing * 0.75))
     labels = []

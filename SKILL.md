@@ -25,7 +25,7 @@ If `scripts/hw.py` or `assets/ShadowsIntoLight.ttf` is missing, the skill is ins
 Read the whole assignment if it is there (all pages, materials, word count, criteria). Then, in one turn:
 1. **Ask in text** for a page they **already wrote by hand** (old essay, homework, notes):
    - as much running text as possible, a full page or more;
-   - on the same lined (or squared) template they want the result on, with their usual pen (a Goodnotes PDF/PNG export is best; a phone photo works too: lighting, rotation and bent paper are corrected, but it must be sharp);
+   - on the same lined, squared or dotted template they want the result on, with their usual pen (a Goodnotes PDF/PNG export is best; a phone photo works too: lighting, rotation and bent paper are corrected, but it must be sharp);
    - optional: a blank page of that template (same export size), used as the real paper background;
    - no special sheet to copy. It stays in this chat and is never published. Files do not stay between chats: in a new chat they send it again.
    - Ask for the assignment too if it is missing.
@@ -54,9 +54,9 @@ python3 -I "$SKILL_DIR"/scripts/hw.py analyze /path/to/sample.jpg && python3 -I 
 ```
 `analyze` (also .pdf) writes page.json and fixes photos (light, rotation, bent paper, tilted camera) into `*_fixed.png`; no ruled lines → ask for a lined page. `segment` lists the text lines, richest first. `cluster` sorts all letter boxes by shape into groups.
 
-**First label groups.** Read `clusters_1.png` once (24 groups, biggest first; `clusters_2.png` … only if letters are still missing): one row per group (`C1 (20)` = group 1 with 20 boxes), its most unusual members first. Label every group that is clearly one letter:
+**First label groups.** Read `clusters_1.png` once (36 groups, biggest first, similar groups next to each other; `clusters_2.png` … only if letters are still missing): one row per group (`C1 (20)` = group 1 with 20 boxes), its most unusual members first. Label every group that is clearly one letter, several groups of the same letter at once:
 ```json
-[{"cluster": 1, "token": "e"}, {"cluster": 5, "token": "l", "except": [0, 3]}]
+[{"clusters": [1, 2, 4], "token": "e"}, {"cluster": 5, "token": "l", "except": [0, 3]}]
 ```
 `except`: numbers of shown members that are a different letter or unclear. Skip a group that is mixed or unclear (`n` vs `u`, `l` vs `I` vs `1`, `o` vs `0`): wrong labels are worse than missing ones.
 
@@ -102,9 +102,17 @@ When the user asks for changes, change only that: "closer letters" → `--letter
 ## Step 7: Deliver
 Send the PDF and PNG(s), show the text with its word count, and say:
 - how to import it (Goodnotes: import the PDF, or insert the PNG as an image); you cannot put files into their app;
-- which characters were derived from their strokes and which came from the font (and which font), and that another handwritten page with those characters would replace them;
+- which characters were derived from their strokes and which came from the font (and which font);
+- if letters came from the font: offer the wish line (below).
 - that the page is assembled from their letters, so it is not a substitute for understanding the text.
 Never publish, upload or commit the user's sample, `glyphs.pkl` or results unless they explicitly ask.
+
+**Wish line** (when the font had to stand in for letters, or the user asks for a more real look): in `hw_work/` run `hw.py wishline --text text.txt`. It saves `wish.txt` with a few short words that contain exactly the missing characters. Show the rows and ask the user to write them on their usual paper (one row per line, normal pen and size, letters a little apart) and send a photo or export. Then:
+```bash
+mkdir -p ../hw_wish && cd ../hw_wish && cp ../hw_work/wish.txt . && python3 -I "$SKILL_DIR"/scripts/hw.py analyze /path/to/wish.jpg && python3 -I "$SKILL_DIR"/scripts/hw.py segment && python3 -I "$SKILL_DIR"/scripts/hw.py autolabel wish.txt && python3 -I "$SKILL_DIR"/scripts/hw.py extract labels.json
+cd ../hw_work && python3 -I "$SKILL_DIR"/scripts/hw.py merge ../hw_wish
+```
+`autolabel` needs no image: the text is known. Only rows it reports as not matched need `grid`. Then render again (Step 5). A second sample page works the same way (in its own folder with `cluster` and labels, then `merge`).
 
 **Keep the handwriting for all chats** (only when the user asks): memory cannot hold images. Run `hw.py profile /home/user/handwriting-homework-personal.zip` in `hw_work/` and send the ZIP: they upload it in the Claude app (Settings → Capabilities → Skills) instead of the normal skill, and every chat then has their letters. It contains their handwriting: tell them to keep it private.
 

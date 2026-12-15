@@ -38,6 +38,10 @@ class Pipeline(unittest.TestCase):
         labels = make_sample(os.path.join(self.d, name), **kw)
         out = run(self.d, 'analyze', name)
         run(self.d, 'segment')
+        if kw.get('dotted'):     # rows of dots start above the first text line: shift the expected line numbers
+            P = json.load(open(os.path.join(self.d, 'page.json')))
+            shift = int(round((kw.get('first', 220) - P['ruled'][0]) / P['spacing']))
+            labels = [dict(e, line=e['line'] + shift) for e in labels]
         good = matching_labels(self.d, labels)
         self.assertGreaterEqual(len(good), min_lines, f'only {len(good)} lines segmented like the text\n{out}')
         json.dump(good, open(os.path.join(self.d, 'labels.json'), 'w'))
@@ -192,6 +196,72 @@ class Pipeline(unittest.TestCase):
         p = subprocess.run([sys.executable, '-I', os.path.join(w, 'handwriting-homework', 'scripts', 'hw.py'),
                             'render', 'text.txt', 'out'], cwd=work, capture_output=True, text=True)
         self.assertEqual(p.returncode, 0, p.stderr)
+
+    def test_dotted_paper(self):
+        out = self.prepare(dotted=True, spacing=52, first=200)
+        self.assertIn('dotted paper', out)
+        P = json.load(open(os.path.join(self.d, 'page.json')))
+        self.assertAlmostEqual(P['spacing'], 52, delta=0.5)
+        run(self.d, 'render', 'text.txt', 'out')
+        g = self.page()
+        self.assertLess(g[5:60, :].min(), 230)                # dots are drawn on the page
+        rows = (g < 230).mean(1)
+        self.assertLess(rows.max(), 0.5)                       # but no ruled lines
+
+    def test_wish_line_flow(self):
+        # the main sample lacks letters; the wish line written by the user (on other paper, other size)
+        # is labelled automatically and merged in, so the font is no longer needed for them
+        short = ['the quick brown fox', 'a lazy dog while']
+        labels = make_sample(os.path.join(self.d, 'sample.png'), text=short)
+        run(self.d, 'analyze', 'sample.png'); run(self.d, 'segment')
+        json.dump(matching_labels(self.d, labels), open(os.path.join(self.d, 'labels.json'), 'w'))
+        open(os.path.join(self.d, 'text.txt'), 'w').write('Gemma jumps over kind zebras, Max and Vera play.\n')
+        run(self.d, 'extract', 'labels.json', '--text', 'text.txt')
+        out = run(self.d, 'wishline', '--text', 'text.txt', '--lang', 'en')
+        wish = open(os.path.join(self.d, 'wish.txt'), encoding='utf-8').read().split('\n')
+        wish = [w for w in wish if w.strip()]
+        self.assertTrue(wish)
+        wd = os.path.join(self.d, 'wish'); os.makedirs(wd)
+        make_sample(os.path.join(wd, 'wish.png'), text=wish, spacing=72, size=58, first=260)
+        shutil.copy(os.path.join(self.d, 'wish.txt'), wd)
+        run(wd, 'analyze', 'wish.png'); run(wd, 'segment')
+        out = run(wd, 'autolabel', 'wish.txt')
+        self.assertIn(f'{len(wish)} of {len(wish)} wish rows labelled', out)
+        run(wd, 'extract', 'labels.json')
+        before = run(self.d, 'render', 'text.txt', 'out1').split('fallback font')[1].split(':')[1].split('\n')[0].strip()
+        out = run(self.d, 'merge', 'wish')
+        self.assertIn('scaled', out)
+        after = run(self.d, 'render', 'text.txt', 'out2').split('fallback font')[1].split(':')[1].split('\n')[0].strip()
+        self.assertGreater(len(before), 3)
+        self.assertLessEqual(len(after.replace('-', '')), 1, f'font still used for {after!r} (before: {before!r})')
+
+    def test_two_joined_letters_flagged(self):
+        sys.path.insert(0, os.path.join(HERE, '..', 'scripts'))
+        from hwlib.sample import check_labels
+        rnd = np.random.RandomState(0)
+
+        def glyph(w, h, src, dy=-20):
+            a = np.zeros((h, w)); a[2:-2, 2:4] = 1; a[2:4, 2:-2] = 1; a[-4:-2, 2:-2] = 1; a[2:-2, -4:-2] = 1
+            return dict(a=a + rnd.rand(h, w) * 0.01, dy=dy, w=w, line=src[0], src=src)
+        G = {k: [glyph(14, 18, (1, i)) for i in range(4)] for k in 'aceonrsu'}
+        G['b'] = [glyph(28, 34, (2, 5), dy=-36)]                 # "bs" labelled as b: twice a letter's width
+        G['h'] = [glyph(14, 34, (3, i), dy=-36) for i in range(3)]
+        flagged = {(src, k) for src, k, why in check_labels(G)}
+        self.assertIn(((2, 5), 'b'), flagged)
+        self.assertEqual(len(flagged), 1, flagged)
+
+    def test_label_several_groups_at_once(self):
+        labels = make_sample(os.path.join(self.d, 'sample.png'))
+        run(self.d, 'analyze', 'sample.png'); run(self.d, 'segment'); run(self.d, 'cluster')
+        good = matching_labels(self.d, labels)
+        truth = {(e['line'], i): t for e in good for i, t in enumerate(e['tokens'].split())}
+        CJ = json.load(open(os.path.join(self.d, 'clusters.json')))
+        e_groups = [int(k) for k, m in CJ.items() if all(truth.get(tuple(x)) == 'e' for x in m)]
+        self.assertGreaterEqual(len(e_groups), 1)
+        json.dump([{'clusters': e_groups, 'token': 'e'}], open(os.path.join(self.d, 'labels.json'), 'w'))
+        out = run(self.d, 'extract', 'labels.json')
+        n_e = sum(len(CJ[str(k)]) for k in e_groups)
+        self.assertIn(f"'e': {n_e}", out)
 
     def test_friendly_errors(self):
         out = run(self.d, 'segment', ok=False)
