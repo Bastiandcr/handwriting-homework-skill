@@ -15,3 +15,6 @@ __pycache__/
 profile/
 *.zip
 .pytest_cache/
+
+# the README demo image (synthetic sample, no real handwriting) may be committed
+!docs/demo.png

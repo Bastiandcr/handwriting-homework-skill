@@ -20,5 +20,9 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-The bundled font assets/ShadowsIntoLight.ttf (c) Kimberly Geswein is licensed
-under the SIL Open Font License 1.1, see assets/OFL.txt.
+The bundled fonts in assets/ are not covered by the MIT License. They are
+licensed under the SIL Open Font License 1.1, each with its own licence file:
+  PatrickHand-Regular.ttf     see assets/OFL-PatrickHand.txt
+  IndieFlower-Regular.ttf     see assets/OFL-IndieFlower.txt
+  Kalam-Regular.ttf           see assets/OFL-Kalam.txt
+  ShadowsIntoLight.ttf        see assets/OFL-ShadowsIntoLight.txt
