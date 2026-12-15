@@ -272,7 +272,9 @@ def prepare(G, P, cleanup):
     caps = [g['a'].shape[0] for k, v in G.items() if len(k) == 1 and k.isupper() for g in v]
     cap_h = float(np.median(caps)) if caps else 1.45 * xh
     sw = float(np.median([stroke_width(g['a']) for k in XH for g in G.get(k, [])[:6]])) if any(k in G for k in XH) else 3
-    return G, dict(base=base, xh=xh, xtop=xtop, cap_h=cap_h, sw=sw, f_desc=f_desc)
+    for ch in cleanup.get('use_font', []): G.pop(ch, None)   # characters the user wants from the font
+    return G, dict(base=base, xh=xh, xtop=xtop, cap_h=cap_h, sw=sw, f_desc=f_desc,
+                   use_font=set(cleanup.get('use_font', [])))
 
 
 class Fallback:
@@ -359,6 +361,9 @@ class Deriver:
                 self.dots.append(crop_alpha(g['a'] * (nd.binary_dilation(labm == k, iterations=1))))
         # real dots are at least about one pen width; tiny specks are noise
         self.dots = [d for d in self.dots if min(d.shape) >= 0.6 * M['sw']]
+        # a long dash-like dot makes ":" look like ";" -- keep the round ones when there are enough
+        round_ = [d for d in self.dots if max(d.shape) <= 1.6 * min(d.shape)]
+        if len(round_) >= 3: self.dots = round_
         if not self.dots:
             r = max(1, int(round(M['sw'] / 2))); Y, X = np.ogrid[-r:r + 1, -r:r + 1]
             self.dots = [((X * X + Y * Y) <= r * r).astype(float)]
@@ -438,6 +443,10 @@ def units_for(word, G, FB, M, rnd, used_fallback, D=None, used_derived=None):
                 out.append(rnd.choice(G[s])); i += n; done = True; break
         if done: continue
         ch = word[i]; i += 1
+        if ch in M.get('use_font', ()):
+            fg = FB.glyph(ch)
+            if fg is not None:
+                used_fallback.add(ch); out.append(fg); continue
         if ch in G: out.append(rnd.choice(G[ch])); continue
         if ch in '"“”„' :
             q = rnd.choice(G["'"]) if "'" in G else (D.get("'") if D else None)
@@ -508,7 +517,11 @@ def render(text_path, out_prefix, seed=3, letter_gap=None, word_gap=None, cleanu
         for cx in (x + gl['w'] * 0.25, x + gl['w'] * 0.75):
             d = D.dot(); place(dict(a=d, dy=-d.shape[0], w=d.shape[1]), cx - d.shape[1] / 2, yy)
 
+    digit_gap = (1.5 * sp / 59.5, 4 * sp / 59.5)
+
     def write_word(word, x, Lb):
+        # numbers get a small positive gap: a "1" pushed into an "8" reads as "B"
+        gap = digit_gap if any(c.isdigit() for c in word) else letter_gap
         for u in units_for(word, G, FB, M, rnd, used_fb, D, used_der):
             if u == 'DQ':
                 u = rnd.choice(G["'"]) if "'" in G else D.get("'"); x += 2 * sp / 59.5
@@ -516,7 +529,7 @@ def render(text_path, out_prefix, seed=3, letter_gap=None, word_gap=None, cleanu
                 u = u[1]; place(u, x, Lb); dots_over(u, x, Lb)
             else:
                 place(u, x, Lb)
-            x += u['w'] + rnd.uniform(*letter_gap)
+            x += u['w'] + rnd.uniform(*gap)
         return x
 
     def width_of(word):
@@ -525,21 +538,33 @@ def render(text_path, out_prefix, seed=3, letter_gap=None, word_gap=None, cleanu
         rnd.setstate(st); dark[:] = tmp
         return xe
 
-    row = 0
-    for bi, b in enumerate(blocks):
-        lines = b.strip().split('\n')
-        heading = lines[0].startswith('# ')
-        text = ' '.join(l.strip() for l in lines).lstrip('# ').strip()
-        indent = 0
+    def write_item(text, bullet=False):
+        # one paragraph or one list item; returns nothing, advances `row`
+        nonlocal dark, row
         if row >= len(ruled): dark = new_page(); row = 0
-        x = left + rnd.uniform(0, 0.08 * sp) + indent
+        x = left + rnd.uniform(0, 0.08 * sp)
+        hang = 0
+        if bullet:
+            x = write_word('-', x, ruled[row]) + 0.5 * sum(word_gap) + 2
+            hang = x - left
         for w in text.split():
             wd = width_of(w)
-            if x + wd > right and x > left + 1:
-                row += 1; x = left + rnd.uniform(0, 0.08 * sp)
+            if x + wd > right and x > left + hang + 1:
+                row += 1; x = left + hang + rnd.uniform(0, 0.08 * sp)
                 if row >= len(ruled): dark = new_page(); row = 0
             x = write_word(w, x, ruled[row]) + rnd.uniform(*word_gap)
-        row += 2  # one empty line after every block, like the reference page
+        row += 1
+
+    row = 0
+    for bi, b in enumerate(blocks):
+        lines = [l.strip() for l in b.strip().split('\n')]
+        if any(l.startswith('- ') for l in lines):
+            # list block: every line starts a new row; "- " lines get a dash and a hanging indent
+            for l in lines:
+                write_item(l[2:] if l.startswith('- ') else l, bullet=l.startswith('- '))
+        else:
+            write_item(' '.join(lines).lstrip('# ').strip())
+        row += 1  # one empty line after every block, like the reference page
     # paint pages
     files = []
     ink = np.array(P['ink_rgb']); paper = np.array(P['bg_rgb']); linec = np.array(P['line_rgb'] or [218, 218, 218])

@@ -74,6 +74,7 @@ Open `sheet.png` and check every row. Wrong samples go into `cleanup.json`:
 - `drop`: indexes as shown on the sheet.
 - `rename`: a group that really is a single letter.
 - `remove_keys`: groups that look wrong.
+- `use_font`: characters to take from the fallback font on purpose, e.g. `["Z"]` when the writer's only `z` looks like a `2` and an enlarged copy would read as a digit.
 
 Typical problems:
 - a "b" that looks like a "6"
@@ -149,6 +150,12 @@ Never insert your own opinion. Use only the position the user chose.
 Write `text.txt` (UTF-8):
 - a first block starting with `# ` is the heading, e.g. `# Comment:`
 - blocks are separated by one empty line; each block is one paragraph
+- bullet lists: inside a block, every line that starts with `- ` becomes its own item with a dash and a hanging indent; the lines of a list block follow each other without empty lines, e.g.
+  ```
+  Biografie:
+  - 1813: geboren in Goddelau
+  - 1831: Studium der Anatomie
+  ```
 
 ## Step 7: Render
 ```bash
