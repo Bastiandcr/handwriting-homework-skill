@@ -1,20 +1,26 @@
 #!/usr/bin/env python3
-"""Handwriting toolkit: turn a photo/screenshot of someone's handwriting into
+"""Handwriting toolkit: turn a photo/screenshot/PDF of someone's handwriting into
 reusable letter samples and render new text with them on the same paper.
 
 Subcommands (run in a work folder, e.g. ./hw_work):
-  analyze  <page_image>                 -> page.json  (paper size, ruled lines, colours, margins)
+  analyze  <page_image|page.pdf> [--no-fix]
+                                        -> page.json  (paper size, ruled lines, colours, margins); photos are
+                                           evened out (lighting), rotated straight and un-bent first
   segment                               -> clusters.pkl; lists the text lines, richest first
   grid     <lines, e.g. 3,7,9>          -> grid.png    (up to 3 lines as written, enlarged, numbered letter groups)
-  extract  <labels.json> [--text t.txt] -> glyphs.pkl  (letter samples); with --text: which letters of t.txt still lack samples
+  extract  <labels.json> [--text t.txt] -> glyphs.pkl  (letter samples); flags labels that look wrong;
+                                           with --text: which letters of t.txt still lack samples
   sheet    [--text t.txt] [--key e]     -> sheet.png   (up to 8 samples per letter t.txt uses; --key: all samples of one letter)
   preview  <page.png>                   -> preview.png (small copy of a rendered page for checking)
   profile  <out.zip>                    -> a personal copy of this skill with the user's letters built in (profile/)
-  render   <text.txt> <out_prefix> [--seed N] [--letter-gap a,b] [--word-gap a,b] [--cleanup cleanup.json] [--neat 0..1]
+  render   <text.txt> <out_prefix> [options]
                                         -> out_prefix.png / out_prefix.pdf (one PNG per page, one PDF)
-Requires: numpy, pillow, scipy.
+     --cleanup cleanup.json   --seed N   --neat 0..1   --vary 0..1 (natural variation, default 0.5)
+     --letter-gap a,b   --word-gap a,b   --lang de|en|fr|es|it|auto|off (hyphenation, default auto)
+     --heading plain|underline   --template blank_page.png|pdf   --font auto|<name>   --page-width-mm N
+Requires: numpy, pillow, scipy. Optional: pyphen (hyphenation), pdftoppm (PDF input).
 """
-import json, os, pickle, random, sys
+import glob, json, math, os, pickle, random, re, shutil, subprocess, sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from scipy import ndimage as nd
@@ -22,10 +28,40 @@ from scipy import ndimage as nd
 HERE = os.path.dirname(os.path.abspath(__file__))
 ASSETS = os.path.join(HERE, '..', 'assets')
 FALLBACK_FONT = os.path.join(ASSETS, 'ShadowsIntoLight.ttf')
+FONTS = {os.path.splitext(os.path.basename(f))[0].split('-')[0]: f for f in sorted(glob.glob(os.path.join(ASSETS, '*.ttf')))}
 DESC = set('gjpqy')                 # letters that go below the baseline
 XH = set('acemnorsuvwxz')           # x-height letters without ascender/descender
+ASC = set('bdhklt')                 # letters with an ascender
 PUNCT = set("'\".,;:!?()-")
 LIKE_UPPER = set('cosuvwxz')        # lowercase shapes that work as capitals when scaled
+PAPER_MM = {'A4': (210.0, 297.0), 'Letter': (215.9, 279.4)}
+
+
+def fail(msg):
+    sys.exit('ERROR: ' + msg)
+
+
+def need(path, hint):
+    if not os.path.exists(path): fail(f'{path} not found - {hint}')
+
+
+def pdf_to_png(pdf, out_base):
+    """First page of a PDF as PNG (150 dpi) and the page size in mm."""
+    mm = None
+    if shutil.which('pdfinfo'):
+        info = subprocess.run(['pdfinfo', pdf], capture_output=True, text=True).stdout
+        m = re.search(r'Page size:\s*([\d.]+) x ([\d.]+) pts', info)
+        if m: mm = (float(m.group(1)) * 25.4 / 72, float(m.group(2)) * 25.4 / 72)
+    if shutil.which('pdftoppm'):
+        subprocess.run(['pdftoppm', '-png', '-r', '150', '-f', '1', '-l', '1', '-singlefile', pdf, out_base], check=True)
+        return out_base + '.png', mm
+    try:
+        import fitz
+        doc = fitz.open(pdf); pg = doc[0]
+        pg.get_pixmap(dpi=150).save(out_base + '.png')
+        return out_base + '.png', mm or (pg.rect.width * 25.4 / 72, pg.rect.height * 25.4 / 72)
+    except ImportError:
+        fail('cannot read PDFs here (no pdftoppm, no PyMuPDF). Ask the user for a PNG/JPG export of the page.')
 
 
 def load_gray(p):
@@ -33,14 +69,117 @@ def load_gray(p):
     return im, np.asarray(im.convert('L')).astype(float), np.asarray(im).astype(float)
 
 
+# ---------------------------------------------------------------- photo fixes
+def light_mask(g, bg):
+    """Ruled-line pixels: darker than the paper, lighter than ink."""
+    return (g < bg - 12) & (g > 120)
+
+
+def even_lighting(rgb):
+    """Divide out shadows and uneven light (phone photos). No change for a flat scan or export."""
+    g = rgb.mean(-1); H, W = g.shape
+    small = np.asarray(Image.fromarray(g.astype(np.float32), 'F').resize((max(8, W // 4), max(8, H // 4)), Image.BILINEAR))
+    bgest = nd.gaussian_filter(nd.grey_closing(small, size=(15, 15)), 6)   # closing removes thin dark lines and ink
+    if bgest.std() / max(1.0, bgest.mean()) < 0.025: return rgb, False
+    bg = np.asarray(Image.fromarray(bgest.astype(np.float32), 'F').resize((W, H), Image.BILINEAR))
+    target = float(np.percentile(bgest, 90))
+    return np.clip(rgb * (target / np.maximum(bg, 30))[..., None], 0, 255), True
+
+
+def skew_angle(g):
+    """Rotation (degrees, PIL convention) that makes the ruled lines horizontal."""
+    bg = float(np.median(g)); m = light_mask(g, bg) | (g < bg - 60)
+    H, W = m.shape
+    m = m[:H // 2 * 2, :W // 2 * 2].reshape(H // 2, 2, W // 2, 2).max(axis=(1, 3))   # half size, thin lines kept
+    im = Image.fromarray((m * 255).astype(np.uint8))
+    score = lambda a: float((np.asarray(im.rotate(a, resample=Image.BILINEAR)).astype(float).sum(1) ** 2).sum())
+    best = max(np.arange(-8, 8.01, 0.5), key=score)
+    best = max(np.arange(best - 0.5, best + 0.51, 0.1), key=score)
+    return float(best)
+
+
+def line_rows(frac, thr):
+    rows = np.where(frac > thr)[0]; lines, cur = [], []
+    for r in rows:
+        if cur and r - cur[-1] > 1: lines.append(cur); cur = []
+        cur.append(r)
+    if cur: lines.append(cur)
+    return [float(np.mean(l)) for l in lines]
+
+
+def unbend(rgb, strips=8):
+    """Paper that is not flat (photos): follow every ruled line across vertical strips and move the
+    columns up/down so each line becomes straight. Returns (rgb, max shift in px)."""
+    g = rgb.mean(-1); H, W = g.shape; bg = float(np.median(g))
+    m = light_mask(g, bg)
+    sw = W // strips; xs, found = [], []
+    for s in range(strips):
+        xs.append(s * sw + sw / 2)
+        found.append(line_rows(m[:, s * sw:(s + 1) * sw].mean(1), 0.45))
+    mid = strips // 2
+    ref = found[mid]
+    if len(ref) < 4: return rgb, 0.0
+    sp = float(np.median(np.diff(ref)))
+    # follow each line of the middle strip outwards, strip by strip
+    Y = np.full((len(ref), strips), np.nan); Y[:, mid] = ref
+    for direction in (1, -1):
+        s = mid + direction
+        while 0 <= s < strips:
+            prev = Y[:, s - direction]
+            for k, y in enumerate(prev):
+                if np.isnan(y) or not found[s]: continue
+                c = min(found[s], key=lambda v: abs(v - y))
+                if abs(c - y) < 0.35 * sp: Y[k, s] = c
+                else: Y[k, s] = y if s - 2 * direction < 0 or s - 2 * direction >= strips or np.isnan(Y[k, s - 2 * direction]) \
+                    else 2 * y - Y[k, s - 2 * direction]
+            s += direction
+    ok = ~np.isnan(Y).any(1)
+    if ok.sum() < 4: return rgb, 0.0
+    Y = Y[ok]; target = Y[:, mid]
+    D = Y - target[:, None]                                    # how far each line is off, per strip
+    shift = float(np.abs(D).max())
+    if shift < 1.5: return rgb, shift
+    rows = np.arange(H)
+    Dcol = np.stack([np.interp(rows, target, D[:, s]) for s in range(strips)], 1)   # H x strips
+    cols = np.arange(W)
+    field = np.stack([np.interp(cols, xs, Dcol[r]) for r in range(0, H, 4)], 0)       # every 4th row
+    field = np.asarray(Image.fromarray(field.astype(np.float32), 'F').resize((W, H), Image.BILINEAR))
+    YY, XX = np.mgrid[0:H, 0:W]
+    out = np.stack([nd.map_coordinates(rgb[..., c], [YY + field, XX], order=1, mode='nearest') for c in range(3)], -1)
+    return out, shift
+
+
+def fix_photo(path):
+    """Even lighting, rotate straight, un-bend. Writes <name>_fixed.png when anything changed."""
+    im = Image.open(path).convert('RGB'); rgb = np.asarray(im).astype(float); notes = []
+    rgb, lit = even_lighting(rgb)
+    if lit: notes.append('lighting evened out')
+    ang = skew_angle(rgb.mean(-1))
+    if abs(ang) >= 0.15:
+        bgc = tuple(int(v) for v in np.median(rgb.reshape(-1, 3), axis=0))
+        rgb = np.asarray(Image.fromarray(rgb.clip(0, 255).astype(np.uint8)).rotate(ang, resample=Image.BICUBIC, fillcolor=bgc)).astype(float)
+        notes.append(f'rotated {ang:+.1f} deg')
+    rgb, bent = unbend(rgb)
+    if bent >= 1.5: notes.append(f'bent lines straightened (up to {bent:.0f} px)')
+    if not notes: return path, []
+    out = os.path.abspath(os.path.splitext(os.path.basename(path))[0] + '_fixed.png')
+    Image.fromarray(rgb.clip(0, 255).astype(np.uint8)).save(out)
+    return out, notes
+
+
 # ---------------------------------------------------------------- analyze
-def analyze(img_path):
+def analyze(img_path, fix=True):
+    need(img_path, 'give the path of the handwriting page')
+    page_mm = None; src = os.path.abspath(img_path)
+    if img_path.lower().endswith('.pdf'):
+        img_path, page_mm = pdf_to_png(img_path, os.path.splitext(os.path.basename(img_path))[0] + '_page1')
+    notes = []
+    if fix: img_path, notes = fix_photo(img_path)
     im, g, rgb = load_gray(img_path)
     H, W = g.shape
     bg = float(np.median(g))
-    ink_thr = None
     # ruled lines: rows where most pixels are "light grey" (darker than paper, lighter than ink)
-    light = (g < bg - 12) & (g > 120)
+    light = light_mask(g, bg)
     frac = light.mean(axis=1)
     rows = np.where(frac > 0.55)[0]
     lines, cur = [], []
@@ -56,19 +195,17 @@ def analyze(img_path):
     # regularise: keep the main arithmetic progression and extend it over the page
     if spacing:
         first = centers[0]
-        # snap first line to progression that best fits all detected lines
         offs = [(c - first) % spacing for c in centers]
         off = float(np.median([o if o < spacing / 2 else o - spacing for o in offs]))
         first += off
         while first - spacing > 0: first -= spacing
         ruled = [first + k * spacing for k in range(int((H - first) / spacing) + 1)]
-        # writing usually starts at the first line that has content or the first detected line
         start = centers[0]
         ruled = [r for r in ruled if r >= start - 1]
     else:
         ruled = []
-    # vertical margin lines (long light columns)
-    lightc = ((g < bg - 12) & (g > 120)).mean(axis=0)
+    # vertical lines: a margin, or the columns of squared paper
+    lightc = light.mean(axis=0)
     vcols = np.where(lightc > 0.7)[0]
     vlines = []
     for c in vcols:
@@ -76,22 +213,65 @@ def analyze(img_path):
         else: vlines.append([c])
     vl = [dict(x=float(np.mean(v)), w=len(v), color=[float(x) for x in np.median(rgb[:, v[0]], axis=0)]) for v in vlines]
     ink_thr = min(150.0, (line_gray or bg) - 40)
-    inkmask = g < ink_thr
     ink_rgb = [float(x) for x in np.mean(rgb[g < 0.6 * ink_thr], axis=0)] if (g < 0.6 * ink_thr).any() else [20, 20, 20]
-    line_rgb = [float(x) for x in np.median(rgb[[int(round(c)) for c in centers]][:, :][light[[int(round(c)) for c in centers]]], axis=0)] if lines else None
-    page = dict(image=os.path.abspath(img_path), W=W, H=H, bg=bg, bg_rgb=[float(x) for x in np.median(rgb.reshape(-1, 3), axis=0)],
+    line_rgb = [float(x) for x in np.median(rgb[[int(round(c)) for c in centers]][light[[int(round(c)) for c in centers]]], axis=0)] if lines else None
+    squared = None
+    if len(vl) >= 6:
+        xs = np.array([v['x'] for v in vl]); d = np.diff(xs); md = float(np.median(d))
+        if md > 0 and np.mean(np.abs(d - md) < 0.15 * md) > 0.7:
+            squared = md
+            # margins are the vertical lines that are not part of the grid (other colour or off the grid)
+            for v in vl:
+                off = abs(((v['x'] - xs[0]) / md) - round((v['x'] - xs[0]) / md)) * md
+                col = max(abs(a - b) for a, b in zip(v['color'], line_rgb or v['color']))
+                v['margin'] = bool(off > 0.2 * md or col > 35)
+    for v in vl: v.setdefault('margin', True)
+    page = dict(image=os.path.abspath(img_path), source=src, W=W, H=H, bg=bg,
+                bg_rgb=[float(x) for x in np.median(rgb.reshape(-1, 3), axis=0)],
                 ruled=ruled, spacing=spacing, line_thickness=thick, line_rgb=line_rgb, vlines=vl,
-                ink_threshold=ink_thr, ink_rgb=ink_rgb)
+                ink_threshold=ink_thr, ink_rgb=ink_rgb, squared=squared)
+    # page size: from the PDF, else guessed from the aspect ratio (A4 / Letter), for the PDF output
+    if page_mm: page['page_mm'] = list(page_mm); page['page_mm_source'] = 'pdf'
+    else:
+        r = H / W
+        name = min(PAPER_MM, key=lambda k: abs(PAPER_MM[k][1] / PAPER_MM[k][0] - r))
+        ok = abs(PAPER_MM[name][1] / PAPER_MM[name][0] - r) < 0.02
+        page['page_mm'] = list(PAPER_MM[name if ok else 'A4']) if ok else [210.0, 210.0 * r]
+        page['page_mm_source'] = name if ok else 'guess (A4 width)'
+    # does the writer use every line, or every second one (squared paper, double spacing)?
+    if spacing and len(ruled) > 4:
+        lab, n = nd.label(g < ink_thr, structure=np.ones((3, 3)))
+        hits = np.zeros(len(ruled))
+        R = np.array(ruled)
+        for s_ in nd.find_objects(lab):
+            y0, y1 = s_[0].start, s_[0].stop
+            if y1 - y0 < 0.15 * spacing or y1 - y0 > 4 * spacing: continue
+            k = int(np.argmin(np.abs(R - y1)))
+            if -0.3 * spacing < y1 - R[k] < 0.15 * spacing: hits[k] += 1
+        used = [k for k in range(len(ruled)) if hits[k] >= max(3, 0.25 * hits.max())]
+        if len(used) >= 4:
+            step = int(np.median(np.diff(used)))
+            if step >= 2 and np.mean(np.diff(used) % step == 0) > 0.8:
+                page['ruled_all'] = ruled
+                page['ruled'] = [r for k, r in enumerate(ruled) if k >= used[0] and (k - used[0]) % step == 0]
+                page['spacing'] = spacing * step
+                notes.append(f'text sits on every {step}. line: writing on those lines only')
     json.dump(page, open('page.json', 'w'), indent=1)
-    print(f'page {W}x{H}, {len(ruled)} ruled lines, spacing {spacing}, first {ruled[0] if ruled else None}, '
-          f'line colour {line_rgb}, ink {ink_rgb}, margins {[round(v["x"]) for v in vl]}')
+    margins = [round(v['x']) for v in vl if v['margin']]
+    print(f'page {W}x{H} ({page["page_mm_source"]}), {len(page["ruled"])} writing lines, spacing {page["spacing"]}, '
+          f'first {page["ruled"][0] if page["ruled"] else None}, line colour {line_rgb}, ink {[round(c) for c in ink_rgb]}, '
+          f'margins {margins}' + (f', squared paper ({squared:.0f} px)' if squared else ''))
+    for nt in notes: print('fixed:', nt, '->', os.path.basename(page['image']) if 'every' not in nt else '')
     if not ruled:
-        print('WARNING: no ruled lines found. Ask the user for a sample on lined paper (their usual template).')
+        print('WARNING: no ruled lines found. Ask the user for a sample on lined paper (their usual template), '
+              'or a sharper, flatter photo.')
 
 
 # ---------------------------------------------------------------- segment
 def segment():
+    need('page.json', 'run analyze first')
     P = json.load(open('page.json'))
+    if not P['ruled'] or not P['spacing']: fail('no ruled lines in page.json - ask for a lined page')
     _, g, _ = load_gray(P['image'])
     sp = P['spacing']; ruled = P['ruled']
     ink = g < P['ink_threshold']
@@ -175,6 +355,8 @@ def grid(lines):
 
 # ---------------------------------------------------------------- extract
 def extract(labels_path, text_path=None):
+    for f, h in (('page.json', 'run analyze first'), ('clusters.pkl', 'run segment first'), (labels_path, 'write the labels first')):
+        need(f, h)
     P = json.load(open('page.json'))
     _, g, _ = load_gray(P['image'])
     C = pickle.load(open('clusters.pkl', 'rb')); lab = np.load('labels_map.npy')
@@ -182,7 +364,9 @@ def extract(labels_path, text_path=None):
     paper = P['bg']; inkv = float(np.mean(P['ink_rgb']))
     glyphs = {}
     for entry in labels:
-        li = int(entry['line']); L = P['ruled'][li]; scale = float(entry.get('scale', 1.0))
+        li = int(entry['line'])
+        if li not in C: fail(f'line {li} has no letter groups (see the segment list)')
+        L = P['ruled'][li]; scale = float(entry.get('scale', 1.0))
         cl = [c for w in C[li] for c in w]
         if 'tokens' in entry:
             toks = entry['tokens'].split()
@@ -197,17 +381,49 @@ def extract(labels_path, text_path=None):
             m = np.isin(lab[y0:y1, x0:x1], c['ids'])
             md = nd.binary_dilation(m, iterations=2)
             a = np.clip((paper - 20 - g[y0:y1, x0:x1]) / (paper - 20 - inkv), 0, 1) * md
+            if i >= len(cl): fail(f'line {li}: box {i} does not exist (the line has {len(cl)} boxes)')
             gl = dict(a=a, dy=float(y0 - L), w=x1 - x0, line=li)
             if scale != 1.0: gl = rescale(gl, scale)
+            gl['src'] = (li, i)
             glyphs.setdefault(t, []).append(gl)
     pickle.dump(glyphs, open('glyphs.pkl', 'wb'))
     print('samples:', {k: len(v) for k, v in sorted(glyphs.items())})
+    sus = check_labels(glyphs)
+    if sus:
+        print('CHECK these labels (shape does not fit the letter) - look at them in grid.png, fix labels.json or use "?":')
+        for (li, i), t, why in sus[:20]: print(f'  line {li} box {i} {t!r}: {why}')
+        if len(sus) > 20: print(f'  ... and {len(sus) - 20} more')
     if text_path:
         print(coverage(glyphs, open(text_path, encoding='utf-8').read()))
     else:
         have = set(''.join(glyphs))
-        need = set('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789')
-        print('missing characters (will use fallback):', ''.join(sorted(need - have)))
+        wanted = set('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789')
+        print('missing characters (will use fallback):', ''.join(sorted(wanted - have)))
+
+
+def check_labels(glyphs):
+    """Flag samples whose size or position does not fit their label: an 'a' that reaches far below the line,
+    a 'b' as small as an 'o', a 'g' without a descender, or one sample far wider than the others."""
+    singles = {k: v for k, v in glyphs.items() if len(k) == 1 and k.isalnum()}
+    xs = [g for k in XH for g in singles.get(k, [])]
+    if len(xs) < 5: return []
+    xh = float(np.median([g['a'].shape[0] for g in xs]))
+    base = float(np.median([g['dy'] + g['a'].shape[0] for g in xs]))
+    out = []
+    for k, v in singles.items():
+        ws = np.array([g['a'].shape[1] for g in v], float); mw = float(np.median(ws))
+        for g, w in zip(v, ws):
+            h = g['a'].shape[0]; bottom = g['dy'] + g['a'].shape[0]; top = g['dy']; why = None
+            if k in XH and h > 1.6 * xh: why = 'too tall for a small letter'
+            elif k in XH and bottom > base + 0.45 * xh: why = 'reaches below the line'
+            elif k in DESC and bottom < base + 0.25 * xh: why = 'has no part below the line'
+            elif (k in ASC - {'t'} or k.isupper() or k.isdigit()) and h < 1.2 * xh and k.lower() not in LIKE_UPPER:
+                why = 'as small as a small letter'
+            elif k == 't' and h < 1.05 * xh: why = 'as small as a small letter'
+            elif k in XH and top < base - 1.7 * xh: why = 'sits too high'
+            elif len(v) >= 3 and (w > 1.8 * mw or w < 0.45 * mw): why = 'much wider or narrower than its other samples'
+            if why and 'src' in g: out.append((g['src'], k, why))
+    return sorted(out)
 
 
 def coverage(glyphs, text):
@@ -221,7 +437,7 @@ def coverage(glyphs, text):
     lacking = [c for c in sorted(used, key=lambda c: -used[c])
                if single.get(c, 0) < (min(6, 2 + used[c] // 10) if c.islower() else 1)
                and not (c.isupper() and c.lower() in LIKE_UPPER and single.get(c.lower(), 0))
-               and not (c in 'äöüÄÖÜ' and single.get(UMLAUT[c], 0))
+               and not (c in UMLAUT and single.get(UMLAUT[c], 0)) and not (c in ACCENTS and single.get(ACCENTS[c][0], 0))
                and not (c == '0' and single.get('O', 0)) and not (c == '1' and (single.get('l') or single.get('I')))]
     weak = [c for c in lacking if single.get(c, 0) or c in inside]
     none = [c for c in lacking if c not in weak]
@@ -229,6 +445,9 @@ def coverage(glyphs, text):
     if not lacking:
         return 'coverage: every letter of the text has enough samples. Stop labelling.'
     msg = (f'coverage: few variants for {"".join(weak) or "-"}; none for {"".join(none) or "-"} (most frequent first). ')
+    if 'ß' in none:
+        msg += ('ß has no sample: label a line with ß if the page has one; otherwise it comes from the font '
+                '(tell the user: one handwritten line like "Straße, groß, weiß" replaces it). ')
     if must:
         return msg + f'Label 3 more lines for {"".join(must)} - stop if the last batch did not reduce this list or 12 lines are labelled.'
     return msg + 'Enough to render: the rest is derived or comes from the font. Stop labelling.'
@@ -278,9 +497,10 @@ def save_profile(zip_path):
     img = P.get('image', '')
     ext = os.path.splitext(img)[1] or '.jpg'
     P['image'] = 'sample' + ext                       # relative: the profile is copied into hw_work/
+    P.pop('source', None)
     with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as z:
         for base, dirs, files in os.walk(root):
-            dirs[:] = [d for d in dirs if d not in ('.git', '__pycache__', 'profile', 'hw_work')]
+            dirs[:] = [d for d in dirs if not d.startswith('.') and d not in ('__pycache__', 'profile', 'hw_work', 'tests')]
             for f in files:
                 if f.startswith('.'): continue
                 full = os.path.join(base, f)
@@ -447,34 +667,110 @@ def prepare(G, P, cleanup, neat=0.0):
                    use_font=set(cleanup.get('use_font', [])))
 
 
+def slant_of(a):
+    """Lean of a letter: horizontal shift per pixel upward (tan of the angle; > 0 leans right)."""
+    ys, xs = np.nonzero(a > 0.4)
+    if len(ys) < 10: return None
+    y = ys - ys.mean(); x = xs - xs.mean(); vy = float((y * y).mean())
+    return float(-(x * y).mean() / vy) if vy else None
+
+
+STEMS = 'lbdhkI1'
+
+
+def writer_slant(G):
+    v = [slant_of(g['a']) for k in STEMS for g in G.get(k, [])]
+    v = [x for x in v if x is not None]
+    return float(np.median(v)) if len(v) >= 3 else 0.0
+
+
+def shear_alpha(a, sh, yb):
+    """Lean a letter by sh (tan) around its baseline row yb, keeping the baseline where it is."""
+    h, w = a.shape; pad = int(math.ceil(abs(sh) * max(abs(yb), abs(h - yb)))) + 1
+    out = nd.affine_transform(a, [[1, 0], [sh, 1]], offset=[0, -(pad + sh * yb)], output_shape=(h, w + 2 * pad), order=1)
+    cols = np.where(out.max(0) > 0.02)[0]
+    return out[:, cols[0]:cols[-1] + 1] if len(cols) else out
+
+
+def vary_glyph(g, f, sh, base):
+    """Same letter, slightly larger/smaller and leaning a little more or less: real writing is never identical."""
+    a = g['a']; yb = base - g['dy']               # baseline row inside the letter
+    if abs(f - 1) > 0.012:
+        a = resize_alpha(a, h=a.shape[0] * f, w=a.shape[1] * f); yb *= f
+    if abs(sh) * a.shape[0] >= 0.8:
+        a = shear_alpha(a, sh, yb)
+    return dict(g, a=a, w=a.shape[1], dy=base - yb)
+
+
+def _norm(a, n=32):
+    a = crop_alpha(a); h, w = a.shape; f = (n - 4) / max(h, w)
+    im = resize_alpha(a, h=max(1, h * f), w=max(1, w * f))
+    out = np.zeros((n, n)); y, x = (n - im.shape[0]) // 2, (n - im.shape[1]) // 2
+    out[y:y + im.shape[0], x:x + im.shape[1]] = im
+    out = nd.gaussian_filter(out, 1.2); out -= out.mean()
+    return out / (np.linalg.norm(out) or 1)
+
+
 class Fallback:
-    def __init__(self, M):
-        self.M = M
+    """Font letters for what the writer never wrote. Picks the bundled handwriting font that looks most like
+    the writer's own letters and leans it like the writer does."""
+    def __init__(self, M, G=None, font='auto'):
+        self.M = M; self.cache = {}
+        self.slant = writer_slant(G or {})
+        if font != 'auto':
+            hit = [k for k in FONTS if k.lower().startswith(font.lower())]
+            if not hit: fail(f'font {font!r} not found; choose one of {", ".join(FONTS)}')
+            self.name = hit[0]
+        else:
+            self.name = self.choose(G or {}) if len(FONTS) > 1 else next(iter(FONTS))
+        self.F = self.sized(FONTS[self.name])
+        self.font_slant = float(np.median([slant_of(self.raw(c)[0]) or 0 for c in 'lbdhk']))
+
+    def sized(self, path):
         size = 20
         while size < 200:
-            F = ImageFont.truetype(FALLBACK_FONT, size)
+            F = ImageFont.truetype(path, size)
             bb = F.getbbox('H')
-            if bb[3] - bb[1] >= M['cap_h']: break
+            if bb[3] - bb[1] >= self.M['cap_h']: break
             size += 1
-        self.F = F
-        self.cache = {}
+        return F
+
+    def raw(self, ch, F=None):
+        F = F or self.F
+        im = Image.new('L', (int(F.size * 3), int(F.size * 2)), 0); d = ImageDraw.Draw(im)
+        d.text((F.size // 2, F.size // 4), ch, fill=255, font=F)
+        a = np.asarray(im) / 255.; bb = im.getbbox()
+        if not bb: return None, None
+        return a[bb[1]:bb[3], bb[0]:bb[2]], (bb, F.size // 4 + F.getmetrics()[0])
+
+    def choose(self, G):
+        letters = [k for k in G if len(k) == 1 and k.isalpha()][:30]
+        if len(letters) < 5: return 'ShadowsIntoLight' if 'ShadowsIntoLight' in FONTS else next(iter(FONTS))
+        best, scores = None, {}
+        for name, path in FONTS.items():
+            F = self.sized(path)
+            fs = float(np.median([slant_of(self.raw(c, F)[0]) or 0 for c in 'lbdhk']))
+            sc = []
+            for k in letters:
+                a, _ = self.raw(k, F)
+                if a is None: continue
+                fa = _norm(shear_alpha(a, self.slant - fs, a.shape[0]))
+                sc.append(max(float((fa * _norm(g['a'])).sum()) for g in G[k][:4]))
+            scores[name] = float(np.mean(sc)) if sc else -1
+        self.scores = scores
+        return max(scores, key=scores.get)
 
     def glyph(self, ch):
         if ch in self.cache: return self.cache[ch]
-        F = self.F; asc = F.getmetrics()[0]
-        im = Image.new('L', (int(F.size * 3), int(F.size * 2)), 0); d = ImageDraw.Draw(im)
-        d.text((F.size // 2, F.size // 4), ch, fill=255, font=F)
-        a = np.asarray(im) / 255.
-        # same pen width and darkness as the writer's own letters
-        bb0 = Image.fromarray((a * 255).astype(np.uint8)).getbbox()
-        if not bb0: return None
-        a = np.pad(match_weight(a[bb0[1]:bb0[3], bb0[0]:bb0[2]], self.M['pen']), 4)
-        bb = Image.fromarray((a * 255).astype(np.uint8)).getbbox()
-        if not bb: return None
-        a = a[bb[1]:bb[3], bb[0]:bb[2]]
-        baseline_y = F.size // 4 + asc
+        a, info = self.raw(ch)
+        if a is None: return None
+        (bb0, baseline_y) = info
+        h0 = a.shape[0]; t0 = bb0[1] - baseline_y
+        # same lean, pen width and darkness as the writer's own letters
+        if abs(self.slant - self.font_slant) > 0.02:
+            a = shear_alpha(a, self.slant - self.font_slant, -t0)
+        a = crop_alpha(match_weight(np.pad(a, 4), self.M['pen']))
         # keep the glyph centred where the font put it (thickening grows it by a pixel or two)
-        t0, h0 = bb0[1] - baseline_y, bb0[3] - bb0[1]
         g = dict(a=a, dy=self.M['base'] + t0 - (a.shape[0] - h0) / 2, w=a.shape[1], line=-1)
         self.cache[ch] = g
         return g
@@ -540,6 +836,46 @@ class Deriver:
             r = max(1, int(round(M['sw'] / 2))); Y, X = np.ogrid[-r:r + 1, -r:r + 1]
             self.dots = [((X * X + Y * Y) <= r * r).astype(float)]
         self.stems = [crop_alpha(g['a']) for k in ('l', 'I', '1') for g in G.get(k, [])]
+        # i without its dot, for accented i (í, î, ï ...)
+        self.dotless = []
+        for g in G.get('i', []):
+            labm, n = components(g['a'])
+            if n >= 2:
+                tops = [np.where(labm == k)[0].min() for k in range(1, n + 1)]
+                k = int(np.argmin(tops)) + 1
+                body = g['a'] * ~nd.binary_dilation(labm == k, iterations=2)
+                ys = np.where(body.max(1) > 0.05)[0]
+                if len(ys): self.dotless.append(dict(g, a=body[ys[0]:ys[-1] + 1], dy=g['dy'] + ys[0]))
+
+    def dotless_i(self):
+        if self.dotless: return self.rnd.choice(self.dotless)
+        if self.stems:
+            s0 = self.rnd.choice(self.stems); a = resize_alpha(s0, h=self.M['xh'], w=s0.shape[1])
+            return dict(a=a, dy=self.M['base'] - a.shape[0], w=a.shape[1], line=-2)
+        return None
+
+    def accent(self, kind):
+        """Accent marks drawn with the writer's pen width."""
+        xh = self.M['xh']; rnd = self.rnd
+        if kind == 'acute': return self.stroke_line(0.38 * xh, 58 + rnd.uniform(-6, 6))
+        if kind == 'grave': return self.stroke_line(0.38 * xh, 122 + rnd.uniform(-6, 6))
+        if kind in ('circ', 'caron'):
+            l, r = self.stroke_line(0.3 * xh, 55), self.stroke_line(0.3 * xh, 125)
+            g = compose([(l, 0, 0), (r, l.shape[1] * 0.75, 0)])['a']
+            return g[::-1] if kind == 'caron' else g
+        if kind == 'tilde':
+            sw = max(2, self.M['sw']); S = 4; w = 0.7 * xh; h = 0.18 * xh
+            im = Image.new('L', (int((w + 2 * sw) * S), int((h + 2 * sw) * S)), 0); d = ImageDraw.Draw(im)
+            pts = [((sw + t * w) * S, (sw + h / 2 - h / 2 * math.sin(2 * math.pi * t)) * S) for t in np.linspace(0, 1, 24)]
+            d.line(pts, fill=255, width=int(sw * S), joint='curve')
+            return crop_alpha(np.asarray(im.resize((im.width // S, im.height // S), Image.LANCZOS)) / 255.)
+        if kind == 'ring':
+            sw = max(2, self.M['sw']); S = 4; r = 0.16 * xh
+            n = int((2 * r + 2 * sw) * S); im = Image.new('L', (n, n), 0); d = ImageDraw.Draw(im)
+            d.ellipse([sw * S, sw * S, n - sw * S, n - sw * S], outline=255, width=int(sw * S))
+            return crop_alpha(np.asarray(im.resize((n // S, n // S), Image.LANCZOS)) / 255.)
+        if kind == 'cedilla': return self.comma_alpha()
+        return None
 
     def dot(self):
         return self.rnd.choice(self.dots)
@@ -602,10 +938,29 @@ class Deriver:
         return None
 
 
-UMLAUT = {'ä': 'a', 'ö': 'o', 'ü': 'u', 'Ä': 'A', 'Ö': 'O', 'Ü': 'U', 'ë': 'e', 'ï': 'i'}
+UMLAUT = {'ä': 'a', 'ö': 'o', 'ü': 'u', 'Ä': 'A', 'Ö': 'O', 'Ü': 'U', 'ë': 'e', 'ï': 'i', 'ÿ': 'y', 'Ë': 'E', 'Ï': 'I'}
+ACCENTS = {}
+for kind, pairs in (('acute', 'éeáaíióoúuýyÉEÁAÍIÓOÚU'), ('grave', 'èeàaìiòoùuÈEÀAÒOÙU'),
+                    ('circ', 'êeâaîiôoûuÊEÂAÎIÔOÛU'), ('tilde', 'ñnãaõoÑNÃAÕO'), ('cedilla', 'çcÇC'),
+                    ('ring', 'åaÅA'), ('caron', 'šsčczžřrěeŠSČCŽZŘR')):
+    for i in range(0, len(pairs), 2): ACCENTS[pairs[i]] = (pairs[i + 1], kind)
 
 
-def units_for(word, G, FB, M, rnd, used_fallback, D=None, used_derived=None):
+class Picker:
+    """Random sample of a letter, but never the same sample as the last one or two times: repeated
+    identical letters are what gives pasted handwriting away."""
+    def __init__(self, rnd): self.rnd, self.last = rnd, {}
+
+    def __call__(self, key, lst):
+        if len(lst) == 1: return lst[0]
+        recent = self.last.get(key, [])
+        i = self.rnd.choice([j for j in range(len(lst)) if j not in recent] or list(range(len(lst))))
+        self.last[key] = (recent + [i])[-min(2, len(lst) - 1):]
+        return lst[i]
+
+
+def units_for(word, G, FB, M, rnd, used_fallback, D=None, used_derived=None, pick=None):
+    pick = pick or (lambda k, l: rnd.choice(l))
     out = []; i = 0
     maxn = max((len(k) for k in G), default=1)
     while i < len(word):
@@ -617,27 +972,38 @@ def units_for(word, G, FB, M, rnd, used_fallback, D=None, used_derived=None):
             if s not in G: continue
             needed = any(c not in G for c in s)
             if needed or (n <= 3 and rnd.random() < 0.55):
-                out.append(rnd.choice(G[s])); i += n; done = True; break
+                out.append(pick(s, G[s])); i += n; done = True; break
         if done: continue
         ch = word[i]; i += 1
         if ch in M.get('use_font', ()):
             fg = FB.glyph(ch)
             if fg is not None:
                 used_fallback.add(ch); out.append(fg); continue
-        if ch in G: out.append(rnd.choice(G[ch])); continue
+        if ch in G: out.append(pick(ch, G[ch])); continue
         if ch in '"“”„' :
-            q = rnd.choice(G["'"]) if "'" in G else (D.get("'") if D else None)
+            q = pick("'", G["'"]) if "'" in G else (D.get("'") if D else None)
             if q is not None:
                 out += [q, 'DQ']; continue
-        if ch in UMLAUT and UMLAUT[ch] in G:
-            out.append(('UML', rnd.choice(G[UMLAUT[ch]]))); continue
+        if ch in UMLAUT or ch in ACCENTS:
+            b, kind = (UMLAUT[ch], 'UML') if ch in UMLAUT else ACCENTS[ch]
+            bg = None
+            if b == 'i' and D: bg = D.dotless_i()
+            elif b in G: bg = pick(b, G[b])
+            elif b.isupper() and b.lower() in LIKE_UPPER and b.lower() in G:
+                g = pick(b.lower(), G[b.lower()]); a2 = match_weight(scale_keep_stroke(g['a'], M['cap_h'] / max(1, g['a'].shape[0]), M['sw']), M['pen'])
+                bg = dict(a=a2, dy=M['base'] - a2.shape[0], w=a2.shape[1], line=-3)
+            elif D and b in '1Il':
+                bg = D.get(b)
+            if bg is not None:
+                if used_derived is not None and kind != 'UML': used_derived.add(ch)
+                out.append(('UML', bg) if kind == 'UML' else ('ACC', bg, kind)); continue
         if ch.isupper() and ch.lower() in LIKE_UPPER and ch.lower() in G:
-            g = rnd.choice(G[ch.lower()]); f = M['cap_h'] / max(1, g['a'].shape[0])
+            g = pick(ch.lower(), G[ch.lower()]); f = M['cap_h'] / max(1, g['a'].shape[0])
             a2 = scale_keep_stroke(g['a'], f, M['sw'])
             a2 = match_weight(a2, M['pen'])
             out.append(dict(a=a2, dy=M['base'] - a2.shape[0], w=a2.shape[1], line=-3)); continue
         if ch.islower() and ch.upper() in G and ch in LIKE_UPPER:
-            g = rnd.choice(G[ch.upper()]); f = M['xh'] / max(1, g['a'].shape[0])
+            g = pick(ch.upper(), G[ch.upper()]); f = M['xh'] / max(1, g['a'].shape[0])
             gg = rescale(g, f); gg['dy'] = M['base'] - gg['a'].shape[0]; out.append(gg); continue
         dg = D.get(ch) if D else None
         if dg is not None:
@@ -648,10 +1014,74 @@ def units_for(word, G, FB, M, rnd, used_fallback, D=None, used_derived=None):
     return out
 
 
+# ---------------------------------------------------------------- hyphenation
+LANG_WORDS = {
+    'de': 'der die das und ist nicht ein eine mit auch sich dass wird von zu den',
+    'en': 'the and is of to in that it with not this are was for be',
+    'fr': 'le la les et est des une pas que dans pour qui sur au du',
+    'es': 'el los las y es que una por con para del se no como',
+    'it': 'il gli che di una per non sono della nel con si anche',
+}
+PYPHEN = {'de': 'de_DE', 'en': 'en_US', 'fr': 'fr_FR', 'es': 'es_ES', 'it': 'it_IT', 'nl': 'nl_NL', 'pt': 'pt_PT'}
+
+
+def guess_lang(text):
+    t = ' ' + re.sub(r'[^\w]+', ' ', text.lower()) + ' '
+    sc = {k: sum(t.count(f' {w} ') for w in v.split()) for k, v in LANG_WORDS.items()}
+    sc['de'] += 2 * len(re.findall('[äöüß]', t)); sc['fr'] += len(re.findall('[èêç]', t)); sc['es'] += 2 * len(re.findall('[ñ¿¡]', t))
+    return max(sc, key=sc.get)
+
+
+class Hyphenator:
+    def __init__(self, lang, text):
+        self.dic, self.note, self.lang = None, '', None
+        if lang == 'off': return
+        self.lang = guess_lang(text) if lang == 'auto' else lang
+        try:
+            import pyphen
+            self.dic = pyphen.Pyphen(lang=PYPHEN.get(self.lang, self.lang), left=2, right=3)
+        except ImportError:
+            self.note = 'pyphen is not installed (pip install pyphen): long words break only at "-"'
+        except KeyError:
+            self.note = f'no hyphenation rules for {self.lang!r}: long words break only at "-"'
+
+    def positions(self, word):
+        pos = {i + 1 for i, c in enumerate(word[:-1]) if c == '-' and i > 0}   # after a hyphen in the word
+        for m in re.finditer(r'[^\W\d_]{5,}', word):                             # each run of letters
+            if self.dic: pos |= {m.start() + p for p in self.dic.positions(m.group())}
+        return pos
+
+
+def load_template(path, W, H, P):
+    """A blank page of the user's own template, used as the paper instead of drawn lines."""
+    need(path, 'give the path of the blank template page')
+    if path.lower().endswith('.pdf'): path, _ = pdf_to_png(path, 'template_page1')
+    im = Image.open(path).convert('RGB')
+    r0, r1 = H / W, im.height / im.width
+    if abs(r0 - r1) / r0 > 0.02:
+        print(f'WARNING: template is {im.width}x{im.height}, the sample {W}x{H}: different shape, it will be stretched.')
+    im = im.resize((W, H), Image.LANCZOS)
+    g = np.asarray(im.convert('L')).astype(float)
+    cs = line_rows(light_mask(g, float(np.median(g))).mean(1), 0.55)
+    drawn = P.get('ruled_all', P['ruled'])
+    if len(cs) > 2 and len(drawn) > 2:
+        sp_t, sp_s = float(np.median(np.diff(cs))), float(np.median(np.diff(drawn)))
+        off = min(abs(c - drawn[0]) for c in cs)
+        if abs(sp_t - sp_s) > 0.03 * sp_s or off > 0.15 * sp_s:
+            print(f'WARNING: the template lines (every {sp_t:.0f} px) do not match the sample lines (every {sp_s:.0f} px, '
+                  f'offset {off:.0f} px): the text will not sit on the template lines. Use the same template and export size.')
+    return np.asarray(im).astype(float)
+
+
 # ---------------------------------------------------------------- render
-def render(text_path, out_prefix, seed=3, letter_gap=None, word_gap=None, cleanup_path=None, neat=0.0):
+def render(text_path, out_prefix, seed=3, letter_gap=None, word_gap=None, cleanup_path=None, neat=0.0,
+           vary=0.5, lang='auto', heading='plain', template=None, font='auto', page_width_mm=None):
+    for f, h in (('page.json', 'run analyze first'), ('clusters.pkl', 'run segment first'),
+                 ('glyphs.pkl', 'run extract first'), (text_path, 'write the text first')):
+        need(f, h)
     P = json.load(open('page.json'))
     G = pickle.load(open('glyphs.pkl', 'rb'))
+    if not G: fail('glyphs.pkl has no letters - label some lines and run extract')
     cleanup = json.load(open(cleanup_path)) if cleanup_path and os.path.exists(cleanup_path) else {}
     G, M = prepare(G, P, cleanup, neat)
     W, H, sp = P['W'], P['H'], P['spacing']; ruled = P['ruled']
@@ -663,19 +1093,25 @@ def render(text_path, out_prefix, seed=3, letter_gap=None, word_gap=None, cleanu
     letter_gap = letter_gap or (mi - 3.5 * sp / 59.5, mi - 0.5 * sp / 59.5)
     word_gap = word_gap or (0.6 * mw, 0.82 * mw)
     jit = 0.4 * sp / 59.5
-    # margins
+    vary = max(0.0, vary) * (1 - 0.5 * min(1.0, neat))      # "neater" also means less variation
+    # margins: text starts and ends of the sample, and margin lines of the paper (not squared-paper columns)
     starts = [ws[0][0]['x0'] for ws in C.values() if ws]
     ends = [ws[-1][-1]['x1'] for ws in C.values() if ws]
     left = float(np.percentile(starts, 20)) if starts else 0.03 * W
-    vx = [v['x'] for v in P['vlines'] if v['x'] < W / 3]
+    mvs = [v['x'] for v in P['vlines'] if v.get('margin', True)]
+    vx = [x for x in mvs if x < W / 3]
     if vx: left = max(left, max(vx) + 0.15 * sp)
     right = min(W * 0.98, float(np.percentile(ends, 95)) + 0.5 * sp) if ends else W * 0.97
-    FB = Fallback(M)
+    vr = [x for x in mvs if x > 2 * W / 3]
+    if vr: right = min(right, min(vr) - 0.15 * sp)
     rnd = random.Random(seed)
-    D = Deriver(G, M, rnd); used_der = set()
+    FB = Fallback(M, G, font)
+    D = Deriver(G, M, rnd); used_der = set(); pick = Picker(rnd)
     raw = open(text_path, encoding='utf-8').read().replace('\r', '')
+    HY = Hyphenator(lang, raw); n_hyph = 0
     blocks = [b for b in raw.split('\n\n') if b.strip()]
     pages = []; used_fb = set()
+    bg_img = load_template(template, W, H, P) if template else None
 
     def new_page():
         dark = np.zeros((H, W)); pages.append(dark); return dark
@@ -695,45 +1131,103 @@ def render(text_path, out_prefix, seed=3, letter_gap=None, word_gap=None, cleanu
         for cx in (x + gl['w'] * 0.25, x + gl['w'] * 0.75):
             d = D.dot(); place(dict(a=d, dy=-d.shape[0], w=d.shape[1]), cx - d.shape[1] / 2, yy)
 
+    def accent_over(gl, kind, x, Lb):
+        a = D.accent(kind)
+        if a is None: return
+        cx = x + gl['w'] / 2 - a.shape[1] / 2
+        if kind == 'cedilla': place(dict(a=a, dy=M['base'] - 0.1 * M['xh'], w=a.shape[1]), cx, Lb)
+        else: place(dict(a=a, dy=-a.shape[0], w=a.shape[1]), cx + (0.08 * M['xh'] if kind == 'acute' else 0), Lb + gl['dy'] - 0.1 * sp)
+
     digit_gap = (1.5 * sp / 59.5, 4 * sp / 59.5)
 
-    def write_word(word, x, Lb):
+    def layout(word):
+        """The letters of one word with their x offsets; nothing is drawn yet. Returns (items, width)."""
         # numbers get a small positive gap: a "1" pushed into an "8" reads as "B"
         gap = digit_gap if any(c.isdigit() for c in word) else letter_gap
-        for u in units_for(word, G, FB, M, rnd, used_fb, D, used_der):
+        wf = 1 + max(-0.06, min(0.06, rnd.gauss(0, 0.03 * vary)))     # size and lean drift per word
+        wsh = rnd.gauss(0, 0.025 * vary)
+        items, x = [], 0.0
+        for u in units_for(word, G, FB, M, rnd, used_fb, D, used_der, pick):
             if u == 'DQ':
-                u = rnd.choice(G["'"]) if "'" in G else D.get("'"); x += 2 * sp / 59.5
+                u = pick("'", G["'"]) if "'" in G else D.get("'"); x += 2 * sp / 59.5
+            kind = None
             if isinstance(u, tuple):
-                u = u[1]; place(u, x, Lb); dots_over(u, x, Lb)
-            else:
-                place(u, x, Lb)
+                kind = u[2] if u[0] == 'ACC' else 'UML'; u = u[1]
+            if vary > 0:
+                f = wf * (1 + max(-0.05, min(0.05, rnd.gauss(0, 0.02 * vary))))
+                u = vary_glyph(u, f, wsh + rnd.gauss(0, 0.015 * vary), M['base'])
+            items.append((u, x, kind))
             x += u['w'] + rnd.uniform(*gap)
-        return x
+        return items, x
 
-    def width_of(word):
-        st = rnd.getstate(); tmp = dark.copy()
-        xe = write_word(word, 0, -10 * H)  # off-page dry run
-        rnd.setstate(st); dark[:] = tmp
-        return xe
+    def draw(items, x0, Lb):
+        Lb = Lb + slope * (x0 - left) + rnd.gauss(0, 0.012 * sp * vary)
+        for u, dx, kind in items:
+            place(u, x0 + dx, Lb)
+            if kind == 'UML': dots_over(u, x0 + dx, Lb)
+            elif kind: accent_over(u, kind, x0 + dx, Lb)
 
-    def write_item(text, bullet=False):
-        # one paragraph or one list item; returns nothing, advances `row`
-        nonlocal dark, row
+    def best_prefix(word, room, force=False):
+        """Longest piece of the word that fits into `room` with a hyphen: at syllables, or anywhere if forced."""
+        cands = HY.positions(word) if not force else set(range(1, len(word)))
+        for pos in sorted(cands, reverse=True):
+            pre = word[:pos]
+            items, wd = layout(pre if pre.endswith('-') else pre + '-')
+            if wd <= room: return items, wd, word[pos:]
+        return None
+
+    row = 0; slope = 0.0
+
+    def next_row():
+        nonlocal dark, row, slope
+        row += 1
+        if row >= len(ruled): dark = new_page(); row = 0
+        slope = max(-0.004, min(0.004, rnd.gauss(0, 0.002 * vary)))   # lines are never perfectly level
+
+    def write_item(text, bullet=False, underline=False):
+        # one paragraph or one list item; advances `row`
+        nonlocal dark, row, n_hyph
         if row >= len(ruled): dark = new_page(); row = 0
         x = left + rnd.uniform(0, 0.08 * sp)
         hang = 0
         if bullet:
-            x = write_word('-', x, ruled[row]) + 0.5 * sum(word_gap) + 2
+            items, wd = layout('-'); draw(items, x, ruled[row])
+            x += wd + 0.5 * sum(word_gap) + 2
             hang = x - left
+        line_start = left + hang; x_first = x
         for w in text.split():
-            wd = width_of(w)
-            if x + wd > right and x > left + hang + 1:
-                row += 1; x = left + hang + rnd.uniform(0, 0.08 * sp)
-                if row >= len(ruled): dark = new_page(); row = 0
-            x = write_word(w, x, ruled[row]) + rnd.uniform(*word_gap)
-        row += 1
+            rest = w
+            while rest:
+                items, wd = layout(rest)
+                if x + wd <= right or (x <= line_start + 0.1 * sp + 1 and len(rest) == 1):
+                    draw(items, x, ruled[row]); x += wd + rnd.uniform(*word_gap); rest = ''
+                    continue
+                fresh = x <= line_start + 0.1 * sp + 1
+                part = best_prefix(rest, right - x) if right - x > 2.5 * M['xh'] else None
+                if part is None and fresh:          # longer than a whole line: break it anywhere
+                    part = best_prefix(rest, right - x, force=True)
+                if part:
+                    draw(part[0], x, ruled[row]); rest = part[2]; n_hyph += 1
+                elif fresh:                          # not even one letter fits: write it anyway
+                    draw(items, x, ruled[row]); rest = ''
+                    continue
+                if underline and row == ul_row[0]: ul_row.append(x if not part else x + part[1])
+                next_row(); x = line_start + rnd.uniform(0, 0.08 * sp)
+        if underline:
+            x_end = x - 0.5 * sum(word_gap)
+            ul_row.append(x_end); draw_underline(x_first, ul_row)
+        next_row()
 
-    row = 0
+    ul_row = []
+
+    def draw_underline(x0, info):
+        # one hand-drawn line under the heading's first line
+        row0, x1 = info[0], info[1]
+        a = D.stroke_line(max(4, x1 - x0), rnd.uniform(-0.25, 0.25))
+        y = int(round(ruled[row0] + 0.1 * sp - a.shape[0] / 2)); xi = int(round(x0))
+        reg = dark[max(0, y):y + a.shape[0], xi:xi + a.shape[1]]
+        reg[:] = np.maximum(reg, a[:reg.shape[0], :reg.shape[1]])
+
     for bi, b in enumerate(blocks):
         lines = [l.strip() for l in b.strip().split('\n')]
         if any(l.startswith('- ') for l in lines):
@@ -741,51 +1235,87 @@ def render(text_path, out_prefix, seed=3, letter_gap=None, word_gap=None, cleanu
             for l in lines:
                 write_item(l[2:] if l.startswith('- ') else l, bullet=l.startswith('- '))
         else:
-            write_item(' '.join(lines).lstrip('# ').strip())
+            is_head = lines[0].startswith('#')
+            if is_head and heading == 'underline': ul_row[:] = [row]
+            write_item(' '.join(lines).lstrip('# ').strip(), underline=is_head and heading == 'underline')
         row += 1  # one empty line after every block, like the reference page
     # paint pages
     files = []
     ink = np.array(P['ink_rgb']); paper = np.array(P['bg_rgb']); linec = np.array(P['line_rgb'] or [218, 218, 218])
     for pi, dark in enumerate(pages):
-        img = np.ones((H, W, 3)) * paper
-        t = P['line_thickness']
-        for r in P['ruled']:
-            y = int(round(r - t / 2))
-            if 0 <= y < H: img[y:y + t, :] = linec
-        for v in P['vlines']:
-            x0 = int(round(v['x'] - v['w'] / 2)); img[:, x0:x0 + v['w']] = v['color']
+        if bg_img is not None:
+            img = bg_img.copy()
+        else:
+            img = np.ones((H, W, 3)) * paper
+            t = P['line_thickness']
+            for r in P.get('ruled_all', P['ruled']):
+                y = int(round(r - t / 2))
+                if 0 <= y < H: img[y:y + t, :] = linec
+            for v in P['vlines']:
+                x0 = int(round(v['x'] - v['w'] / 2)); img[:, x0:x0 + v['w']] = v['color']
         img = img * (1 - dark[..., None]) + ink * dark[..., None]
         im = Image.fromarray(img.clip(0, 255).astype(np.uint8))
         name = f'{out_prefix}.png' if len(pages) == 1 else f'{out_prefix}_p{pi + 1}.png'
         im.save(name); files.append(im)
-    files[0].save(f'{out_prefix}.pdf', save_all=True, append_images=files[1:], resolution=W / 8.27)
-    print(f'pages: {len(pages)}, last line used: {row - 2} of {len(ruled)}')
+    wmm = page_width_mm or P.get('page_mm', [210.0])[0]
+    files[0].save(f'{out_prefix}.pdf', save_all=True, append_images=files[1:], resolution=W / (wmm / 25.4))
+    print(f'pages: {len(pages)}, last line used: {row - 2} of {len(ruled)}; PDF page width {wmm:.0f} mm '
+          f'({P.get("page_mm_source", "A4")})' if not page_width_mm else f'pages: {len(pages)}; PDF page width {wmm:.0f} mm')
+    print('hyphenation:', f'{HY.lang}, {n_hyph} word(s) split' if HY.lang else 'off', ('- ' + HY.note) if HY.note else '')
     print('derived from your own strokes:', ''.join(sorted(used_der)) or '-')
-    print('fallback font used for:', ''.join(sorted(used_fb)) or '-')
+    print(f'fallback font ({FB.name}, leaned to match) used for:', ''.join(sorted(used_fb)) or '-')
     print('written:', f'{out_prefix}.pdf', 'and png')
 
 
-if __name__ == '__main__':
-    a = sys.argv[1:]
+USAGE_ERR = 'usage: see the top of hw.py (python3 hw.py with no arguments prints it)'
+
+
+def main(a):
     if not a: sys.exit(__doc__)
-    cmd = a[0]
-    if cmd == 'analyze': analyze(a[1])
+    cmd, rest = a[0], a[1:]
+
+    def opt(name, default=None, conv=str):
+        if name not in rest: return default
+        i = rest.index(name)
+        if i + 1 >= len(rest): fail(f'{name} needs a value')
+        v = rest.pop(i + 1); rest.pop(i)
+        try: return conv(v)
+        except ValueError: fail(f'{name}: cannot read {v!r}')
+    pair = lambda v: tuple(float(x) for x in v.split(','))
+    if cmd == 'analyze':
+        fix = '--no-fix' not in rest
+        pos = [r for r in rest if r != '--no-fix']
+        if len(pos) != 1: fail('analyze <page image or pdf> [--no-fix]')
+        analyze(pos[0], fix)
     elif cmd == 'segment': segment()
-    elif cmd == 'grid': grid([int(x) for x in a[1].split(',')])
-    elif cmd == 'extract': extract(a[1], a[a.index('--text') + 1] if '--text' in a else None)
-    elif cmd == 'sheet': sheet(a[a.index('--text') + 1] if '--text' in a else None, a[a.index('--key') + 1] if '--key' in a else None)
-    elif cmd == 'preview': preview(a[1])
-    elif cmd == 'profile': save_profile(a[1])
+    elif cmd == 'grid':
+        if len(rest) != 1: fail('grid <line numbers, e.g. 3,7,9>')
+        try: lines = [int(x) for x in rest[0].split(',')]
+        except ValueError: fail('grid wants line numbers like 3,7,9')
+        grid(lines)
+    elif cmd == 'extract':
+        t = opt('--text')
+        if len(rest) != 1: fail('extract <labels.json> [--text text.txt]')
+        extract(rest[0], t)
+    elif cmd == 'sheet':
+        t, k = opt('--text'), opt('--key'); sheet(t, k)
+    elif cmd == 'preview':
+        if len(rest) != 1: fail('preview <page.png>')
+        preview(rest[0])
+    elif cmd == 'profile':
+        if len(rest) != 1: fail('profile <out.zip>')
+        save_profile(rest[0])
     elif cmd == 'render':
-        opts = dict(seed=3)
-        rest = a[1:]; pos = []
-        i = 0
-        while i < len(rest):
-            if rest[i] == '--seed': opts['seed'] = int(rest[i + 1]); i += 2
-            elif rest[i] == '--letter-gap': opts['letter_gap'] = tuple(float(v) for v in rest[i + 1].split(',')); i += 2
-            elif rest[i] == '--word-gap': opts['word_gap'] = tuple(float(v) for v in rest[i + 1].split(',')); i += 2
-            elif rest[i] == '--cleanup': opts['cleanup_path'] = rest[i + 1]; i += 2
-            elif rest[i] == '--neat': opts['neat'] = float(rest[i + 1]); i += 2
-            else: pos.append(rest[i]); i += 1
-        render(pos[0], pos[1], **opts)
-    else: sys.exit(__doc__)
+        o = dict(seed=opt('--seed', 3, int), letter_gap=opt('--letter-gap', None, pair), word_gap=opt('--word-gap', None, pair),
+                 cleanup_path=opt('--cleanup'), neat=opt('--neat', 0.0, float), vary=opt('--vary', 0.5, float),
+                 lang=opt('--lang', 'auto'), heading=opt('--heading', 'plain'), template=opt('--template'),
+                 font=opt('--font', 'auto'), page_width_mm=opt('--page-width-mm', None, float))
+        if o['heading'] not in ('plain', 'underline'): fail('--heading is plain or underline')
+        if len(rest) != 2: fail('render <text.txt> <out_prefix> [options]')
+        render(rest[0], rest[1], **o)
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == '__main__':
+    main(sys.argv[1:])
