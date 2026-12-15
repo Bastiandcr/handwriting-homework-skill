@@ -1,6 +1,6 @@
 ---
 name: handwriting-homework
-description: Solves a written school assignment in any subject and language, then delivers it as a page in the student's OWN handwriting on their own paper template (e.g. a Goodnotes page). Use when a student uploads a worksheet or assignment and wants the answer written "in my handwriting", or asks to turn a text into their handwriting. Always starts by asking for a sample of the student's handwriting, then runs a question round (subject, level, vocabulary, tone, opinion) before writing anything.
+description: Solves a written school assignment in any subject and language, then delivers it as a page in the student's OWN handwriting on their own paper template (e.g. a Goodnotes page). Use when a student uploads a worksheet or assignment and wants the answer written "in my handwriting", or asks to turn a text into their handwriting. Always starts by asking for a document the student already wrote by hand (an old essay or notes), then runs a question round (subject, level, vocabulary, tone, opinion) before writing anything.
 ---
 
 # Handwriting Homework
@@ -26,12 +26,13 @@ The approved reference result ("ideal") that defined every default below had the
 
 ---
 
-## Step 1: Ask for a handwriting sample (always first)
-Before anything else, ask the user for an image or PDF that shows their handwriting:
-- Best: a page from their own notes app (e.g. Goodnotes) or a phone scan of paper, on the **same lined template** they want the result on, in the pen and colour they normally use.
-- It should contain as many different characters as possible. Offer them `$SKILL_DIR/assets/handwriting_sample_sheet.md`: a short text to copy by hand that covers a–z, A–Z, 0–9, umlauts and punctuation. Normal notes also work, but characters that are missing will come from a fallback font.
-- The image must be straight, sharp and complete. Phone photos must be flat and evenly lit. A screenshot/export from the notes app is best.
-- Tell them the sample stays in this session/folder and is never uploaded or published.
+## Step 1: Ask for a document in the user's handwriting (always first)
+Before anything else, ask the user for an image or PDF of something they have **already written by hand**, e.g. an old essay, a homework page or class notes:
+- It should contain as much running text as possible. One full page or more is ideal: more text gives more variants per letter and a more natural result.
+- It should be on the **same lined template** they want the result on, written with their usual pen and colour. A page exported from their notes app (e.g. Goodnotes) is best. A phone scan of paper works if it is flat, sharp, evenly lit and shows the whole page.
+- Several pages are fine. Analyse the first and cut letters from all of them if they use the same template.
+- Do not hand them a special sheet to copy. Work with what they already wrote.
+- Tell them the document stays in this session/folder and is never uploaded or published.
 
 Then ask for the assignment itself (worksheet, PDF, photo or text) if it is not already there.
 
@@ -60,7 +61,7 @@ Open every `grid_XX.png` with the Read tool. Each box is one connected letter gr
 - Use `map` to label only some boxes of a line, e.g. lines with drawings or tables.
 - Use `scale` for a line written noticeably larger or smaller than the rest, e.g. a title.
 - The "line" number is the number in the grid filename.
-- If you know what the line says, because the user copied the sample sheet or you can read it, align your tokens to that text. Read each box and do not guess from the text alone.
+- Read the line as a whole first, so you know the words, then assign each box. Do not guess letters from context alone: if a box is ambiguous, use `?`.
 
 ```bash
 python3 -I "$SKILL_DIR"/scripts/hw.py extract labels.json   # glyphs.pkl, prints missing characters
@@ -79,6 +80,21 @@ Typical problems:
 - an "n" with a stray dot
 - a "t" that looks like a "k"
 - digits picked up from an oversized title
+
+Characters the document does not contain are handled in this order:
+1. **The writer's own letters** of another case, scaled with pen width kept. Only for shapes that look the same in both cases: c o s u v w x z.
+2. **Derived from the writer's own strokes:**
+   - `.` and `:` from their i-dots or full stops
+   - `,` from their apostrophe, or a dot with a pen-width tail
+   - `'` and `"` from their comma or the top of their l
+   - `!` from the stem of their l/I plus a dot
+   - `1`, `I` and `l` from their stems
+   - `0` from their O
+   - `-` and `–` as a pen-width stroke
+   - `( )` as pen-width arcs
+   - `;` from a dot and a comma
+   - umlaut dots from their i-dots
+3. **Fallback font** (Shadows Into Light), sized to the writer's capital height. Only for whatever is still missing, e.g. `? J K P`. The render printout lists characters for steps 2 and 3. Tell the user which ones came from the font.
 
 Without being told, the renderer already does this:
 - lines up all samples on one baseline
@@ -159,7 +175,7 @@ Go through the table at the top line by line and fix every point that does not m
 ## Step 10: Deliver
 1. Send the PDF and the PNG.
 2. Tell the user how to import it into their app (e.g. Goodnotes: import PDF, or insert the PNG as an image on a page). You cannot put files into their app's folders.
-3. Say clearly which characters come from the fallback font. Offer that they send a second sample containing those characters.
+3. Say clearly which characters were derived from their strokes and which come from the fallback font. Offer that they send another handwritten page that contains those characters.
 4. Never publish, upload or commit the user's handwriting sample, `glyphs.pkl` or results anywhere unless the user explicitly asks you to.
 
 ## Lessons from the reference user

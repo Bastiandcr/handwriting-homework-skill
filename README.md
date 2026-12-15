@@ -5,7 +5,7 @@
 A [Claude skill](https://docs.claude.com/en/docs/agents-and-tools/agent-skills/overview) that helps with a written school assignment in any subject and any language. It delivers the result as a page in **your own handwriting** on **your own paper template**, e.g. a Goodnotes page.
 
 ## How it works
-1. **Handwriting sample first.** Claude asks for a page of your handwriting on the lined template you use. `assets/handwriting_sample_sheet.md` is a short text that covers all letters, digits and umlauts.
+1. **Your handwriting first.** Claude asks for something you already wrote by hand, e.g. an old essay or notes, on the lined template you use. More text gives a more natural result.
 2. **Measure the paper.** Page size, line spacing, line colour, margins and ink colour are measured from your page.
 3. **Cut out your letters.** Every letter group is cut from your sample, labelled and checked. Several variants are kept per letter.
 4. **Question round.** Claude asks for:
@@ -22,7 +22,7 @@ A [Claude skill](https://docs.claude.com/en/docs/agents-and-tools/agent-skills/o
    - PNG + PDF output, more pages if needed
 7. **Check.** Claude compares the page with a quality checklist from an approved reference page.
 
-Characters that are missing from your sample come from a fallback font (Shadows Into Light, OFL), sized and thickened to match your pen. Send a second sample to replace them.
+Characters that are missing from your document are rebuilt from your own strokes: dots from your i-dots, `! 1 I l` from your l, brackets and dashes with your pen width, umlaut dots from your i-dots. Only what is still missing, e.g. `?` or a capital you never wrote, comes from a fallback font (Shadows Into Light, OFL) sized to match your writing.
 
 ## Install
 - **Claude.ai / Claude app:** download this repository as a ZIP and upload it under Settings → Capabilities → Skills.
@@ -43,7 +43,7 @@ Use this for your own work, and check whether your school allows AI help with ho
 Ein Claude-Skill, der bei Schreibaufgaben in **jedem Fach und jeder Sprache** hilft. Das Ergebnis kommt als Seite in **deiner eigenen Handschrift** auf **deiner eigenen Vorlage**, z. B. einer Goodnotes-Seite.
 
 **Ablauf:**
-1. Zuerst fragt Claude nach einer Handschrift-Probe. Das Probeblatt `assets/handwriting_sample_sheet.md` deckt alle Buchstaben, Zahlen und Umlaute ab.
+1. Zuerst fragt Claude nach etwas, das du schon von Hand geschrieben hast, z. B. einem alten Aufsatz oder Notizen, auf deiner üblichen Linierung.
 2. Dann vermisst Claude dein Papier.
 3. Danach schneidet Claude deine echten Buchstaben aus und prüft sie.
 4. In einer Fragerunde geht es um:
@@ -58,7 +58,7 @@ Ein Claude-Skill, der bei Schreibaufgaben in **jedem Fach und jeder Sprache** hi
    - deine Tintenfarbe und deine Linierung
 7. Am Ende prüft Claude die Seite anhand einer Checkliste.
 
-Fehlende Buchstaben werden aus einer ähnlichen Schrift nachgebaut. Mit einer zweiten Probe lassen sie sich ersetzen.
+Fehlende Satzzeichen und Zeichen baut Claude aus deinen eigenen Strichen nach: Punkte aus deinen i-Punkten, `!` und `1` aus deinem l, Klammern und Striche in deiner Stiftbreite. Nur was dann noch fehlt, z. B. `?`, kommt aus einer ähnlichen Schrift.
 
 **Installieren:** Repository als ZIP herunterladen und in Claude unter Einstellungen → Fähigkeiten → Skills hochladen.
 

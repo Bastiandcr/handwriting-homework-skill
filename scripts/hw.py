@@ -296,10 +296,127 @@ class Fallback:
         return g
 
 
+# ---------------------------------------------------------------- characters derived from the writer's own strokes
+def compose(parts):
+    """parts: list of (alpha, x, top_y) in a local frame (top_y relative to the baseline). Returns a glyph."""
+    x0 = min(p[1] for p in parts); y0 = min(p[2] for p in parts)
+    x1 = max(p[1] + p[0].shape[1] for p in parts); y1 = max(p[2] + p[0].shape[0] for p in parts)
+    a = np.zeros((int(round(y1 - y0)) + 1, int(round(x1 - x0)) + 1))
+    for al, x, y in parts:
+        yy, xx = int(round(y - y0)), int(round(x - x0))
+        reg = a[yy:yy + al.shape[0], xx:xx + al.shape[1]]
+        reg[:] = np.maximum(reg, al[:reg.shape[0], :reg.shape[1]])
+    return dict(a=a, dy=float(y0), w=a.shape[1], line=-2)
+
+
+def crop_alpha(a):
+    ys, xs = np.where(a > 0.05)
+    return a[ys.min():ys.max() + 1, xs.min():xs.max() + 1] if len(ys) else a
+
+
+def resize_alpha(a, h=None, w=None):
+    im = Image.fromarray((a * 255).astype(np.uint8))
+    H0, W0 = a.shape
+    h = h or H0; w = w or W0
+    return np.asarray(im.resize((max(1, int(round(w))), max(1, int(round(h)))), Image.LANCZOS)) / 255.
+
+
+def scale_keep_stroke(a, f, sw):
+    """Scale a letter by f but keep the pen width (plain scaling would make strokes f times thicker)."""
+    out = resize_alpha(a, h=a.shape[0] * f, w=a.shape[1] * f)
+    r = int(round(sw * (f - 1) / 2))
+    if r >= 1:
+        Y, X = np.ogrid[-r:r + 1, -r:r + 1]
+        out = nd.grey_erosion(out, footprint=(X * X + Y * Y) <= r * r)
+        out = nd.grey_dilation(out, size=(2, 2)) * 0.5 + out * 0.5   # soften the eroded edge
+    return np.clip(out, 0, 1)
+
+
+class Deriver:
+    """Builds punctuation and missing characters from strokes the writer actually made
+    (i-dots, the stem of l, the curve of c, ...) before falling back to a font."""
+    def __init__(self, G, M, rnd):
+        self.G, self.M, self.rnd = G, M, rnd
+        self.dots = []
+        for g in G.get('.', []): self.dots.append(crop_alpha(g['a']))
+        for g in G.get('i', []) + G.get('j', []):
+            labm, n = components(g['a'])
+            if n >= 2:
+                tops = [np.where(labm == k)[0].min() for k in range(1, n + 1)]
+                k = int(np.argmin(tops)) + 1          # the dot is the highest part of i / j
+                self.dots.append(crop_alpha(g['a'] * (nd.binary_dilation(labm == k, iterations=1))))
+        # real dots are at least about one pen width; tiny specks are noise
+        self.dots = [d for d in self.dots if min(d.shape) >= 0.6 * M['sw']]
+        if not self.dots:
+            r = max(1, int(round(M['sw'] / 2))); Y, X = np.ogrid[-r:r + 1, -r:r + 1]
+            self.dots = [((X * X + Y * Y) <= r * r).astype(float)]
+        self.stems = [crop_alpha(g['a']) for k in ('l', 'I', '1') for g in G.get(k, [])]
+
+    def dot(self):
+        return self.rnd.choice(self.dots)
+
+    def stroke_line(self, length, angle_deg):
+        sw = max(2, self.M['sw']); L = int(length) + 2 * int(sw) + 4
+        im = Image.new('L', (L * 4, L * 4), 0); d = ImageDraw.Draw(im)
+        c = L * 2; ang = np.radians(angle_deg)
+        dx, dy = np.cos(ang) * length * 2, -np.sin(ang) * length * 2
+        d.line([(c - dx, c - dy), (c + dx, c + dy)], fill=255, width=int(sw * 4))
+        im = im.resize((L, L), Image.LANCZOS)
+        return crop_alpha(np.asarray(im) / 255.)
+
+    def comma_alpha(self):
+        if "'" in self.G: return crop_alpha(self.rnd.choice(self.G["'"])['a'])
+        dot = self.dot(); tail = self.stroke_line(0.3 * self.M['xh'], 65)
+        return crop_alpha(compose([(dot, tail.shape[1] * 0.45, 0), (tail, 0, dot.shape[0] * 0.4)])['a'])
+
+    def get(self, ch):
+        G, M, rnd = self.G, self.M, self.rnd
+        base, xh, cap = M['base'], M['xh'], M['cap_h']
+        if ch == '.':
+            d = self.dot(); return compose([(d, 0, base - d.shape[0])])
+        if ch == ':':
+            d1, d2 = self.dot(), self.dot()
+            return compose([(d1, 0, base - xh * 0.95), (d2, 0, base - d2.shape[0])])
+        if ch == ',':
+            c = self.comma_alpha(); return compose([(c, 0, base - c.shape[0] * 0.35)])
+        if ch == ';':
+            c = self.comma_alpha(); d = self.dot()
+            return compose([(d, c.shape[1] * 0.2, base - xh * 0.85), (c, 0, base - c.shape[0] * 0.35)])
+        if ch in "'’‘":
+            if ',' in G: c = crop_alpha(rnd.choice(G[','])['a'])
+            elif self.stems: s0 = rnd.choice(self.stems); c = s0[:max(3, int(s0.shape[0] * 0.35))]
+            else: return None
+            return compose([(c, 0, base - cap)])
+        if ch == '!' and self.stems:
+            s0 = rnd.choice(self.stems); st = s0[:int(s0.shape[0] * 0.72)]; d = self.dot()
+            st = resize_alpha(st, h=cap * 0.66, w=st.shape[1])
+            return compose([(st, 0, base - cap), (d, (st.shape[1] - d.shape[1]) / 2, base - d.shape[0])])
+        if ch in '-–':
+            ln = self.stroke_line((0.75 if ch == '-' else 1.2) * xh, rnd.uniform(-4, 4))
+            return compose([(ln, 0, base - xh * 0.5 - ln.shape[0] / 2)])
+        if ch in '()':
+            h = cap * 1.35; w = h * 0.32; sw = max(2, M['sw']); S = 4
+            im = Image.new('L', (int((w * 2 + sw * 2) * S), int((h + sw * 2) * S)), 0); d = ImageDraw.Draw(im)
+            box = [sw * S, sw * S, (w * 2 + sw) * S, (h + sw) * S]
+            d.arc(box, 100 + rnd.uniform(-5, 5), 260 + rnd.uniform(-5, 5), fill=255, width=int(sw * S))
+            a = crop_alpha(np.asarray(im.resize((im.width // S, im.height // S), Image.LANCZOS)) / 255.)
+            if ch == ')': a = a[:, ::-1]
+            return compose([(a, 0, base - cap * 1.1)])
+        if ch == '0':
+            for k in ('O', 'o'):
+                if k in G:
+                    o = crop_alpha(rnd.choice(G[k])['a']); o = resize_alpha(o, h=cap, w=o.shape[1] * cap / max(1, o.shape[0]) * 0.85)
+                    return compose([(o, 0, base - cap)])
+        if ch in '1Il|' and self.stems:
+            s0 = rnd.choice(self.stems); h = cap if ch != 'l' else max(cap, s0.shape[0])
+            s0 = resize_alpha(s0, h=h, w=s0.shape[1]); return compose([(s0, 0, base - h)])
+        return None
+
+
 UMLAUT = {'ä': 'a', 'ö': 'o', 'ü': 'u', 'Ä': 'A', 'Ö': 'O', 'Ü': 'U', 'ë': 'e', 'ï': 'i'}
 
 
-def units_for(word, G, FB, M, rnd, used_fallback):
+def units_for(word, G, FB, M, rnd, used_fallback, D=None, used_derived=None):
     out = []; i = 0
     while i < len(word):
         done = False
@@ -310,16 +427,22 @@ def units_for(word, G, FB, M, rnd, used_fallback):
         if done: continue
         ch = word[i]; i += 1
         if ch in G: out.append(rnd.choice(G[ch])); continue
-        if ch == '"' and "'" in G:
-            out += [rnd.choice(G["'"]), 'DQ']; continue
+        if ch in '"“”„' :
+            q = rnd.choice(G["'"]) if "'" in G else (D.get("'") if D else None)
+            if q is not None:
+                out += [q, 'DQ']; continue
         if ch in UMLAUT and UMLAUT[ch] in G:
             out.append(('UML', rnd.choice(G[UMLAUT[ch]]))); continue
         if ch.isupper() and ch.lower() in LIKE_UPPER and ch.lower() in G:
             g = rnd.choice(G[ch.lower()]); f = M['cap_h'] / max(1, g['a'].shape[0])
-            gg = rescale(g, f); gg['dy'] = M['base'] - gg['a'].shape[0]; out.append(gg); continue
+            a2 = scale_keep_stroke(g['a'], f, M['sw'])
+            out.append(dict(a=a2, dy=M['base'] - a2.shape[0], w=a2.shape[1], line=-3)); continue
         if ch.islower() and ch.upper() in G and ch in LIKE_UPPER:
             g = rnd.choice(G[ch.upper()]); f = M['xh'] / max(1, g['a'].shape[0])
             gg = rescale(g, f); gg['dy'] = M['base'] - gg['a'].shape[0]; out.append(gg); continue
+        dg = D.get(ch) if D else None
+        if dg is not None:
+            used_derived.add(ch); out.append(dg); continue
         fg = FB.glyph(ch)
         if fg is not None:
             used_fallback.add(ch); out.append(fg)
@@ -350,6 +473,7 @@ def render(text_path, out_prefix, seed=3, letter_gap=None, word_gap=None, cleanu
     right = min(W * 0.98, float(np.percentile(ends, 95)) + 0.5 * sp) if ends else W * 0.97
     FB = Fallback(M)
     rnd = random.Random(seed)
+    D = Deriver(G, M, rnd); used_der = set()
     raw = open(text_path, encoding='utf-8').read().replace('\r', '')
     blocks = [b for b in raw.split('\n\n') if b.strip()]
     pages = []; used_fb = set()
@@ -367,17 +491,15 @@ def render(text_path, out_prefix, seed=3, letter_gap=None, word_gap=None, cleanu
         reg[:sub.shape[0], :sub.shape[1]] = np.maximum(reg[:sub.shape[0], :sub.shape[1]], sub)
 
     def dots_over(gl, x, Lb):
-        # two small dots above a vowel (umlaut), size from the writer's stroke
-        r = max(1, int(round(M['sw'] / 2)))
+        # umlaut dots made from the writer's own i-dots (or pen-sized dots)
         yy = Lb + gl['dy'] - 0.12 * sp
         for cx in (x + gl['w'] * 0.25, x + gl['w'] * 0.75):
-            d = np.zeros((2 * r + 1, 2 * r + 1)); Y, X = np.ogrid[-r:r + 1, -r:r + 1]; d[X * X + Y * Y <= r * r] = 1
-            place(dict(a=d, dy=0, w=2 * r + 1), cx - r, yy)
+            d = D.dot(); place(dict(a=d, dy=-d.shape[0], w=d.shape[1]), cx - d.shape[1] / 2, yy)
 
     def write_word(word, x, Lb):
-        for u in units_for(word, G, FB, M, rnd, used_fb):
+        for u in units_for(word, G, FB, M, rnd, used_fb, D, used_der):
             if u == 'DQ':
-                u = rnd.choice(G["'"]); x += 2 * sp / 59.5
+                u = rnd.choice(G["'"]) if "'" in G else D.get("'"); x += 2 * sp / 59.5
             if isinstance(u, tuple):
                 u = u[1]; place(u, x, Lb); dots_over(u, x, Lb)
             else:
@@ -423,6 +545,7 @@ def render(text_path, out_prefix, seed=3, letter_gap=None, word_gap=None, cleanu
         im.save(name); files.append(im)
     files[0].save(f'{out_prefix}.pdf', save_all=True, append_images=files[1:], resolution=W / 8.27)
     print(f'pages: {len(pages)}, last line used: {row - 2} of {len(ruled)}')
+    print('derived from your own strokes:', ''.join(sorted(used_der)) or '-')
     print('fallback font used for:', ''.join(sorted(used_fb)) or '-')
     print('written:', f'{out_prefix}.pdf', 'and png')
 
