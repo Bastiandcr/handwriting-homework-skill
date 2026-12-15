@@ -2,7 +2,7 @@
 
 **Your text, in your own handwriting, on your own paper.** · **[Deutsch weiter unten](#deutsch).**
 
-![From a page you already wrote to a new page in your letters](docs/demo.png)
+![A real handwritten page, and a new text set by the skill in the same handwriting](docs/real-example.png)
 
 **Quick start:** green **Code** button → **Download ZIP** → in the Claude app: Settings → Capabilities → Skills → upload the whole ZIP. Then send Claude a page you wrote by hand and your assignment. If you like it, a ⭐ on GitHub helps others find it.
 
@@ -11,6 +11,8 @@ A [Claude skill](https://docs.claude.com/en/docs/agents-and-tools/agent-skills/o
 **What it does not do:** math formulas, calculations, drawings, tables, crossings-out. It writes running text and bullet lists.
 
 ## How it works
+![Demo: a crooked phone photo of a page, and the new page set from its letters](docs/demo.png)
+
 1. **Your handwriting first.** Claude asks for something you already wrote by hand, e.g. an old essay or notes, on the lined, squared or dotted template you use (PNG, JPG or PDF). More text gives a more natural result.
 2. **Measure the paper.** Phone photos are corrected first (uneven light, rotation, bent paper, a camera held at an angle). Page size, line spacing, line colour, margins, squared paper, writing on every second line and ink colour are measured from your page.
 3. **Cut out your letters.** All letters of your sample are sorted into groups of the same shape, so Claude names a whole group at once ("these 20 are all e") and only reads single lines for the rest. Labels whose shape does not fit (an `a` reaching below the line, a `b` as small as an `o`) are flagged automatically. Several variants are kept per letter. A sample that is about two letters wide (two joined letters labelled as one) is flagged too.
