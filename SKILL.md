@@ -167,6 +167,7 @@ Options:
 - `--seed N`: a different random choice of letter variants.
 - `--letter-gap a,b`: letter gap range in pixels. Negative values make letters overlap.
 - `--word-gap a,b`: word gap range in pixels.
+- `--neat F` (0–1, e.g. 0.6): neater writing with the same letters. It drops samples that are far too big or small and pulls every letter's height toward its usual size (x-height letters to the x-height, capitals to the capital height). Enlarged capitals are also thinned so they are not bolder than the rest. Use it when the user asks for "nicer" or "neater" writing.
 
 The printout says which characters came from the fallback font (`assets/ShadowsIntoLight.ttf`, sized and thickened to match).
 
@@ -182,7 +183,7 @@ The printout says which characters came from the fallback font (`assets/ShadowsI
 4. Fix wrong samples in `cleanup.json` and render again.
 
 ## Step 9: Compare with the ideal
-Go through the table at the top line by line and fix every point that does not match. When the user asks for changes, change only that, e.g. "closer letters" means `--letter-gap`, "shorter word gaps" means `--word-gap`, "straighter" means fixing samples that sit wrong.
+Go through the table at the top line by line and fix every point that does not match. When the user asks for changes, change only that, e.g. "closer letters" means `--letter-gap`, "shorter word gaps" means `--word-gap`, "straighter" means fixing samples that sit wrong, "nicer/neater" means `--neat 0.6`.
 
 ## Step 10: Deliver
 1. Send the PDF and the PNG.

@@ -7,7 +7,7 @@ Subcommands (run in a work folder, e.g. ./hw_work):
   segment                               -> clusters.pkl + grid_<line>.png (numbered letter groups per line)
   extract  <labels.json>                -> glyphs.pkl  (letter samples with alpha masks)
   sheet                                 -> sheet.png   (contact sheet of every sample, with indexes)
-  render   <text.txt> <out_prefix> [--seed N] [--letter-gap a,b] [--word-gap a,b] [--cleanup cleanup.json]
+  render   <text.txt> <out_prefix> [--seed N] [--letter-gap a,b] [--word-gap a,b] [--cleanup cleanup.json] [--neat 0..1]
                                         -> out_prefix.png / out_prefix.pdf (one PNG per page, one PDF)
 Requires: numpy, pillow, scipy.
 """
@@ -212,7 +212,47 @@ def stroke_width(a):
     return float(2 * np.percentile(dt[m], 90))
 
 
-def prepare(G, P, cleanup):
+def thin_to(a, sw, limit=1.3):
+    """Erode a letter that is clearly bolder than the writer's usual pen width."""
+    for _ in range(2):
+        if stroke_width(a) <= limit * sw: break
+        a = nd.grey_erosion(a, footprint=np.array([[0, 1, 0], [1, 1, 1], [0, 1, 0]], bool))
+    return a
+
+
+def make_neat(G, F, base, xh, xtop, cap_h, sw, desc):
+    """'Neater' handwriting: same letters, but more even sizes and pen weight.
+    F in 0..1 pulls every sample's height toward a target (x-height letters -> x-height,
+    capitals -> capital height, others -> their own median) and drops extreme outliers."""
+    digits = [g['a'].shape[0] for k, v in G.items() if len(k) == 1 and k.isdigit() for g in v]
+    dig_h = float(np.median(digits)) if digits else cap_h
+    out = {}
+    for k, v in G.items():
+        if len(k) != 1 or k in PUNCT or k in "'\"":
+            out[k] = v; continue
+        hs = np.array([g['a'].shape[0] for g in v], float); med = float(np.median(hs))
+        if len(v) >= 4:   # drop samples far bigger or smaller than the rest
+            keep = [g for g, h in zip(v, hs) if 0.72 <= h / med <= 1.35]
+            if len(keep) >= 3: v = keep
+        if k in XH: T = xh
+        elif k.isupper(): T = 0.5 * med + 0.5 * cap_h
+        elif k.isdigit(): T = 0.5 * med + 0.5 * dig_h
+        else: T = med
+        nv = []
+        for g in v:
+            h = g['a'].shape[0]
+            f = (T / h) ** F
+            a = scale_keep_stroke(g['a'], f, sw) if abs(f - 1) > 0.04 else g['a']
+            g2 = dict(g, a=a, w=a.shape[1])
+            if k in desc - {'f', 'j'}: g2['dy'] = xtop
+            elif k in desc: g2['dy'] = g['dy'] + h - a.shape[0] if k == 'j' else g['dy']
+            else: g2['dy'] = base - a.shape[0]
+            nv.append(g2)
+        out[k] = nv
+    return out
+
+
+def prepare(G, P, cleanup, neat=0.0):
     sp = P['spacing']
     for k, v in cleanup.get('rename', {}).items():
         if k in G: G.setdefault(v, []).extend(G.pop(k))
@@ -272,6 +312,8 @@ def prepare(G, P, cleanup):
     caps = [g['a'].shape[0] for k, v in G.items() if len(k) == 1 and k.isupper() for g in v]
     cap_h = float(np.median(caps)) if caps else 1.45 * xh
     sw = float(np.median([stroke_width(g['a']) for k in XH for g in G.get(k, [])[:6]])) if any(k in G for k in XH) else 3
+    if neat > 0:
+        G = make_neat(G, neat, base, xh, xtop, cap_h, sw, desc)
     for ch in cleanup.get('use_font', []): G.pop(ch, None)   # characters the user wants from the font
     return G, dict(base=base, xh=xh, xtop=xtop, cap_h=cap_h, sw=sw, f_desc=f_desc,
                    use_font=set(cleanup.get('use_font', [])))
@@ -457,6 +499,7 @@ def units_for(word, G, FB, M, rnd, used_fallback, D=None, used_derived=None):
         if ch.isupper() and ch.lower() in LIKE_UPPER and ch.lower() in G:
             g = rnd.choice(G[ch.lower()]); f = M['cap_h'] / max(1, g['a'].shape[0])
             a2 = scale_keep_stroke(g['a'], f, M['sw'])
+            a2 = thin_to(a2, M['sw'])
             out.append(dict(a=a2, dy=M['base'] - a2.shape[0], w=a2.shape[1], line=-3)); continue
         if ch.islower() and ch.upper() in G and ch in LIKE_UPPER:
             g = rnd.choice(G[ch.upper()]); f = M['xh'] / max(1, g['a'].shape[0])
@@ -471,11 +514,11 @@ def units_for(word, G, FB, M, rnd, used_fallback, D=None, used_derived=None):
 
 
 # ---------------------------------------------------------------- render
-def render(text_path, out_prefix, seed=3, letter_gap=None, word_gap=None, cleanup_path=None):
+def render(text_path, out_prefix, seed=3, letter_gap=None, word_gap=None, cleanup_path=None, neat=0.0):
     P = json.load(open('page.json'))
     G = pickle.load(open('glyphs.pkl', 'rb'))
     cleanup = json.load(open(cleanup_path)) if cleanup_path and os.path.exists(cleanup_path) else {}
-    G, M = prepare(G, P, cleanup)
+    G, M = prepare(G, P, cleanup, neat)
     W, H, sp = P['W'], P['H'], P['spacing']; ruled = P['ruled']
     C = pickle.load(open('clusters.pkl', 'rb'))
     # spacing measured from the sample, then tightened the way the reference user preferred
@@ -604,6 +647,7 @@ if __name__ == '__main__':
             elif rest[i] == '--letter-gap': opts['letter_gap'] = tuple(float(v) for v in rest[i + 1].split(',')); i += 2
             elif rest[i] == '--word-gap': opts['word_gap'] = tuple(float(v) for v in rest[i + 1].split(',')); i += 2
             elif rest[i] == '--cleanup': opts['cleanup_path'] = rest[i + 1]; i += 2
+            elif rest[i] == '--neat': opts['neat'] = float(rest[i + 1]); i += 2
             else: pos.append(rest[i]); i += 1
         render(pos[0], pos[1], **opts)
     else: sys.exit(__doc__)
