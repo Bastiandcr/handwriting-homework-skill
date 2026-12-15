@@ -16,5 +16,6 @@ profile/
 *.zip
 .pytest_cache/
 
-# the README demo image (synthetic sample, no real handwriting) may be committed
+# README images: a synthetic demo and a real example published on purpose by the repository owner
 !docs/demo.png
+!docs/real-example.png
