@@ -1,0 +1,14 @@
+# never commit anyone's handwriting or results
+hw_work/
+*.pkl
+*.npy
+*.jpg
+*.jpeg
+*.png
+*.pdf
+*.heic
+page.json
+labels.json
+cleanup.json
+text.txt
+__pycache__/

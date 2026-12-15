@@ -1,0 +1,449 @@
+#!/usr/bin/env python3
+"""Handwriting toolkit: turn a photo/screenshot of someone's handwriting into
+reusable letter samples and render new text with them on the same paper.
+
+Subcommands (run in a work folder, e.g. ./hw_work):
+  analyze  <page_image>                 -> page.json  (paper size, ruled lines, colours, margins)
+  segment                               -> clusters.pkl + grid_<line>.png (numbered letter groups per line)
+  extract  <labels.json>                -> glyphs.pkl  (letter samples with alpha masks)
+  sheet                                 -> sheet.png   (contact sheet of every sample, with indexes)
+  render   <text.txt> <out_prefix> [--seed N] [--letter-gap a,b] [--word-gap a,b] [--cleanup cleanup.json]
+                                        -> out_prefix.png / out_prefix.pdf (one PNG per page, one PDF)
+Requires: numpy, pillow, scipy.
+"""
+import json, os, pickle, random, sys
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+from scipy import ndimage as nd
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ASSETS = os.path.join(HERE, '..', 'assets')
+FALLBACK_FONT = os.path.join(ASSETS, 'ShadowsIntoLight.ttf')
+DESC = set('gjpqy')                 # letters that go below the baseline
+XH = set('acemnorsuvwxz')           # x-height letters without ascender/descender
+PUNCT = set("'\".,;:!?()-")
+LIKE_UPPER = set('cosuvwxz')        # lowercase shapes that work as capitals when scaled
+
+
+def load_gray(p):
+    im = Image.open(p).convert('RGB')
+    return im, np.asarray(im.convert('L')).astype(float), np.asarray(im).astype(float)
+
+
+# ---------------------------------------------------------------- analyze
+def analyze(img_path):
+    im, g, rgb = load_gray(img_path)
+    H, W = g.shape
+    bg = float(np.median(g))
+    ink_thr = None
+    # ruled lines: rows where most pixels are "light grey" (darker than paper, lighter than ink)
+    light = (g < bg - 12) & (g > 120)
+    frac = light.mean(axis=1)
+    rows = np.where(frac > 0.55)[0]
+    lines, cur = [], []
+    for r in rows:
+        if cur and r - cur[-1] > 1:
+            lines.append(cur); cur = []
+        cur.append(r)
+    if cur: lines.append(cur)
+    centers = [float(np.mean(l)) for l in lines]
+    thick = int(round(np.median([len(l) for l in lines]))) if lines else 2
+    line_gray = float(np.median([np.median(g[l[0]:l[-1] + 1][light[l[0]:l[-1] + 1]]) for l in lines])) if lines else None
+    spacing = float(np.median(np.diff(centers))) if len(centers) > 2 else None
+    # regularise: keep the main arithmetic progression and extend it over the page
+    if spacing:
+        first = centers[0]
+        # snap first line to progression that best fits all detected lines
+        offs = [(c - first) % spacing for c in centers]
+        off = float(np.median([o if o < spacing / 2 else o - spacing for o in offs]))
+        first += off
+        while first - spacing > 0: first -= spacing
+        ruled = [first + k * spacing for k in range(int((H - first) / spacing) + 1)]
+        # writing usually starts at the first line that has content or the first detected line
+        start = centers[0]
+        ruled = [r for r in ruled if r >= start - 1]
+    else:
+        ruled = []
+    # vertical margin lines (long light columns)
+    lightc = ((g < bg - 12) & (g > 120)).mean(axis=0)
+    vcols = np.where(lightc > 0.7)[0]
+    vlines = []
+    for c in vcols:
+        if vlines and c - vlines[-1][-1] <= 1: vlines[-1].append(c)
+        else: vlines.append([c])
+    vl = [dict(x=float(np.mean(v)), w=len(v), color=[float(x) for x in np.median(rgb[:, v[0]], axis=0)]) for v in vlines]
+    ink_thr = min(150.0, (line_gray or bg) - 40)
+    inkmask = g < ink_thr
+    ink_rgb = [float(x) for x in np.mean(rgb[g < 0.6 * ink_thr], axis=0)] if (g < 0.6 * ink_thr).any() else [20, 20, 20]
+    line_rgb = [float(x) for x in np.median(rgb[[int(round(c)) for c in centers]][:, :][light[[int(round(c)) for c in centers]]], axis=0)] if lines else None
+    page = dict(image=os.path.abspath(img_path), W=W, H=H, bg=bg, bg_rgb=[float(x) for x in np.median(rgb.reshape(-1, 3), axis=0)],
+                ruled=ruled, spacing=spacing, line_thickness=thick, line_rgb=line_rgb, vlines=vl,
+                ink_threshold=ink_thr, ink_rgb=ink_rgb)
+    json.dump(page, open('page.json', 'w'), indent=1)
+    print(f'page {W}x{H}, {len(ruled)} ruled lines, spacing {spacing}, first {ruled[0] if ruled else None}, '
+          f'line colour {line_rgb}, ink {ink_rgb}, margins {[round(v["x"]) for v in vl]}')
+    if not ruled:
+        print('WARNING: no ruled lines found. Ask the user for a sample on lined paper (their usual template).')
+
+
+# ---------------------------------------------------------------- segment
+def segment():
+    P = json.load(open('page.json'))
+    _, g, _ = load_gray(P['image'])
+    sp = P['spacing']; ruled = P['ruled']
+    ink = g < P['ink_threshold']
+    lab, n = nd.label(ink, structure=np.ones((3, 3)))
+    objs = nd.find_objects(lab)
+    comps = []
+    for i, s in enumerate(objs):
+        y0, y1, x0, x1 = s[0].start, s[0].stop, s[1].start, s[1].stop
+        if (y1 - y0) > 1.5 * sp or (x1 - x0) > 5 * sp: continue       # table lines, underlines, drawings
+        if (lab[s] == i + 1).sum() < 3: continue
+        cand = [k for k, r in enumerate(ruled) if r > y0 + 3]
+        if not cand: continue
+        comps.append(dict(id=i + 1, x0=x0, x1=x1, y0=y0, y1=y1, line=cand[0]))
+    by = {}
+    for c in comps: by.setdefault(c['line'], []).append(c)
+    out = {}
+    gap_word = 0.37 * sp
+    for li, cs in sorted(by.items()):
+        cs.sort(key=lambda c: c['x0'])
+        cl = []
+        for c in cs:
+            if cl:
+                p = cl[-1]; ov = min(p['x1'], c['x1']) - max(p['x0'], c['x0'])
+                if ov > 0.35 * min(c['x1'] - c['x0'], p['x1'] - p['x0']) or ov > 0.07 * sp:
+                    p['x0'] = min(p['x0'], c['x0']); p['x1'] = max(p['x1'], c['x1'])
+                    p['y0'] = min(p['y0'], c['y0']); p['y1'] = max(p['y1'], c['y1']); p['ids'].append(c['id']); continue
+            cl.append(dict(x0=c['x0'], x1=c['x1'], y0=c['y0'], y1=c['y1'], ids=[c['id']]))
+        words = [[cl[0]]]
+        for c in cl[1:]:
+            if c['x0'] - words[-1][-1]['x1'] > gap_word: words.append([c])
+            else: words[-1].append(c)
+        out[li] = words
+    np.save('labels_map.npy', lab)
+    pickle.dump(out, open('clusters.pkl', 'wb'))
+    # grids for labelling
+    im = Image.open(P['image']).convert('L')
+    F = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', 16) if os.path.exists('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf') else ImageFont.load_default()
+    for li, words in out.items():
+        cl = [c for w in words for c in w]
+        L = ruled[li]; cols = 12; cw, ch = 120, 130
+        rows = (len(cl) + cols - 1) // cols
+        G = Image.new('L', (cols * cw, rows * ch), 255); d = ImageDraw.Draw(G)
+        for k, c in enumerate(cl):
+            cr = im.crop((c['x0'] - 2, int(L - sp), c['x1'] + 2, int(L + 0.45 * sp)))
+            s = min(2.0, (cw - 6) / max(1, cr.width), (ch - 24) / max(1, cr.height))
+            cr = cr.resize((max(1, int(cr.width * s)), max(1, int(cr.height * s))))
+            X = (k % cols) * cw; Y = (k // cols) * ch
+            G.paste(cr, (X + 3, Y + 20)); d.text((X + 3, Y + 1), str(k), fill=0, font=F)
+            d.rectangle([X, Y, X + cw - 1, Y + ch - 1], outline=180)
+        G.save(f'grid_{li:02d}.png')
+        print(f'line {li:2d} (y={L:.0f}): {len(cl)} groups in {len(words)} words  -> grid_{li:02d}.png')
+
+
+# ---------------------------------------------------------------- extract
+def extract(labels_path):
+    P = json.load(open('page.json'))
+    _, g, _ = load_gray(P['image'])
+    C = pickle.load(open('clusters.pkl', 'rb')); lab = np.load('labels_map.npy')
+    labels = json.load(open(labels_path, encoding='utf-8'))
+    paper = P['bg']; inkv = float(np.mean(P['ink_rgb']))
+    glyphs = {}
+    for entry in labels:
+        li = int(entry['line']); L = P['ruled'][li]; scale = float(entry.get('scale', 1.0))
+        cl = [c for w in C[li] for c in w]
+        if 'tokens' in entry:
+            toks = entry['tokens'].split()
+            if len(toks) != len(cl):
+                sys.exit(f'line {li}: {len(toks)} tokens but {len(cl)} groups - fix labels.json')
+            spec = dict(enumerate(toks))
+        else:
+            spec = {int(k): v for k, v in entry['map'].items()}
+        for i, t in spec.items():
+            if t == '?': continue
+            c = cl[i]; y0, y1, x0, x1 = c['y0'], c['y1'], c['x0'], c['x1']
+            m = np.isin(lab[y0:y1, x0:x1], c['ids'])
+            md = nd.binary_dilation(m, iterations=2)
+            a = np.clip((paper - 20 - g[y0:y1, x0:x1]) / (paper - 20 - inkv), 0, 1) * md
+            gl = dict(a=a, dy=float(y0 - L), w=x1 - x0, line=li)
+            if scale != 1.0: gl = rescale(gl, scale)
+            glyphs.setdefault(t, []).append(gl)
+    pickle.dump(glyphs, open('glyphs.pkl', 'wb'))
+    print('samples:', {k: len(v) for k, v in sorted(glyphs.items())})
+    have = set(''.join(glyphs))
+    need = set('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789')
+    print('missing characters (will use fallback):', ''.join(sorted(need - have)))
+
+
+def rescale(g, f):
+    a = Image.fromarray((g['a'] * 255).astype(np.uint8))
+    a = a.resize((max(1, int(a.width * f)), max(1, int(a.height * f))), Image.LANCZOS)
+    bottom = g['dy'] + g['a'].shape[0]
+    return dict(a=np.asarray(a) / 255., dy=bottom - a.height, w=a.width, line=g.get('line'))
+
+
+# ---------------------------------------------------------------- sheet
+def sheet():
+    G = pickle.load(open('glyphs.pkl', 'rb'))
+    F = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', 12) if os.path.exists('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf') else ImageFont.load_default()
+    keys = sorted(G); rh = 100
+    img = Image.new('L', (1600, rh * len(keys)), 255); d = ImageDraw.Draw(img)
+    for r, k in enumerate(keys):
+        d.text((5, r * rh + 30), repr(k), fill=0, font=F); x = 60
+        for j, gl in enumerate(G[k]):
+            im = Image.fromarray((255 - gl['a'] * 255).astype(np.uint8))
+            if x + im.width > 1595: break
+            d.text((x, r * rh + 2), str(j), fill=0, font=F)
+            img.paste(im, (x, r * rh + 16 + int(max(0, min(60, gl['dy'] + 60))))); x += max(im.width, 22) + 12
+    img.save('sheet.png'); print('sheet.png written,', len(keys), 'keys')
+
+
+# ---------------------------------------------------------------- render helpers
+def components(a):
+    labm, n = nd.label(a > 0.3)
+    return labm, n
+
+
+def stroke_width(a):
+    m = a > 0.4
+    if m.sum() < 5: return 3.0
+    dt = nd.distance_transform_edt(m)
+    return float(2 * np.percentile(dt[m], 90))
+
+
+def prepare(G, P, cleanup):
+    sp = P['spacing']
+    for k, v in cleanup.get('rename', {}).items():
+        if k in G: G.setdefault(v, []).extend(G.pop(k))
+    for k, idx in cleanup.get('drop', {}).items():
+        if k in G: G[k] = [g for j, g in enumerate(G[k]) if j not in set(idx)]
+    for k in cleanup.get('remove_keys', []): G.pop(k, None)
+    G = {k: v for k, v in G.items() if v}
+    # 1) per source line baseline offset (median bottom of x-height letters)
+    bottoms = {}
+    for k, v in G.items():
+        if k in XH:
+            for g in v: bottoms.setdefault(g['line'], []).append(g['dy'] + g['a'].shape[0])
+    allb = [b for v in bottoms.values() for b in v]
+    base = float(np.median(allb)) if allb else -0.18 * sp
+    for k, v in G.items():
+        for g in v:
+            if g['line'] in bottoms: g['dy'] += base - float(np.median(bottoms[g['line']]))
+    xh = float(np.median([g['a'].shape[0] for k in XH for g in G.get(k, [])])) if any(k in G for k in XH) else 0.2 * sp
+    xtop = base - xh
+    # does this writer's f go below the line?
+    f_desc = False
+    if 'f' in G:
+        fb = np.median([g['dy'] + g['a'].shape[0] for g in G['f']])
+        f_desc = fb > base + 0.25 * xh
+    desc = DESC | ({'f'} if f_desc else set())
+    # 2) drop multi-letter groups containing descenders (they break the baseline)
+    for k in list(G):
+        if len(k) > 1 and any(c in desc for c in k): G.pop(k)
+    # 3) snap baselines: no-descender glyphs sit on the line, descender letters hang from x-height
+    for k, v in G.items():
+        if any(c in PUNCT for c in k): continue
+        if len(k) == 1 and k in desc - {'f', 'j'}:
+            for g in v: g['dy'] = xtop - 0.0
+            continue
+        if any(c in desc for c in k): continue
+        for g in v: g['dy'] = base - g['a'].shape[0]
+    # 4) i / j: prefer samples that kept their dot
+    for k in ('i', 'j'):
+        if k in G:
+            dotted = [g for g in G[k] if components(g['a'])[1] >= 2]
+            if dotted: G[k] = dotted
+    # 5) quotes: use the larger samples only
+    if "'" in G:
+        mx = max(g['a'].shape[0] for g in G["'"])
+        G["'"] = [g for g in G["'"] if g['a'].shape[0] >= 0.75 * mx]
+    if '0' not in G and 'O' in G: G['0'] = G['O']
+    caps = [g['a'].shape[0] for k, v in G.items() if len(k) == 1 and k.isupper() for g in v]
+    cap_h = float(np.median(caps)) if caps else 1.45 * xh
+    sw = float(np.median([stroke_width(g['a']) for k in XH for g in G.get(k, [])[:6]])) if any(k in G for k in XH) else 3
+    return G, dict(base=base, xh=xh, xtop=xtop, cap_h=cap_h, sw=sw, f_desc=f_desc)
+
+
+class Fallback:
+    def __init__(self, M):
+        self.M = M
+        size = 20
+        while size < 200:
+            F = ImageFont.truetype(FALLBACK_FONT, size)
+            bb = F.getbbox('H')
+            if bb[3] - bb[1] >= M['cap_h']: break
+            size += 1
+        self.F = F
+        self.cache = {}
+
+    def glyph(self, ch):
+        if ch in self.cache: return self.cache[ch]
+        F = self.F; asc = F.getmetrics()[0]
+        im = Image.new('L', (int(F.size * 3), int(F.size * 2)), 0); d = ImageDraw.Draw(im)
+        d.text((F.size // 2, F.size // 4), ch, fill=255, font=F)
+        a = np.asarray(im) / 255.
+        # thicken to match the writer's pen
+        cur = stroke_width(a)
+        it = int((self.M['sw'] - cur) // 2)  # only thicken when the pen is clearly bolder
+        if it > 0: a = np.clip(nd.grey_dilation(a, size=(2 * it + 1, 2 * it + 1)), 0, 1)
+        bb = Image.fromarray((a * 255).astype(np.uint8)).getbbox()
+        if not bb: return None
+        a = a[bb[1]:bb[3], bb[0]:bb[2]]
+        baseline_y = F.size // 4 + asc
+        g = dict(a=a, dy=self.M['base'] + (bb[1] - baseline_y), w=a.shape[1], line=-1)
+        self.cache[ch] = g
+        return g
+
+
+UMLAUT = {'ä': 'a', 'ö': 'o', 'ü': 'u', 'Ä': 'A', 'Ö': 'O', 'Ü': 'U', 'ë': 'e', 'ï': 'i'}
+
+
+def units_for(word, G, FB, M, rnd, used_fallback):
+    out = []; i = 0
+    while i < len(word):
+        done = False
+        for n in (3, 2):
+            s = word[i:i + n]
+            if len(s) == n and s in G and rnd.random() < 0.55:
+                out.append(rnd.choice(G[s])); i += n; done = True; break
+        if done: continue
+        ch = word[i]; i += 1
+        if ch in G: out.append(rnd.choice(G[ch])); continue
+        if ch == '"' and "'" in G:
+            out += [rnd.choice(G["'"]), 'DQ']; continue
+        if ch in UMLAUT and UMLAUT[ch] in G:
+            out.append(('UML', rnd.choice(G[UMLAUT[ch]]))); continue
+        if ch.isupper() and ch.lower() in LIKE_UPPER and ch.lower() in G:
+            g = rnd.choice(G[ch.lower()]); f = M['cap_h'] / max(1, g['a'].shape[0])
+            gg = rescale(g, f); gg['dy'] = M['base'] - gg['a'].shape[0]; out.append(gg); continue
+        if ch.islower() and ch.upper() in G and ch in LIKE_UPPER:
+            g = rnd.choice(G[ch.upper()]); f = M['xh'] / max(1, g['a'].shape[0])
+            gg = rescale(g, f); gg['dy'] = M['base'] - gg['a'].shape[0]; out.append(gg); continue
+        fg = FB.glyph(ch)
+        if fg is not None:
+            used_fallback.add(ch); out.append(fg)
+    return out
+
+
+# ---------------------------------------------------------------- render
+def render(text_path, out_prefix, seed=3, letter_gap=None, word_gap=None, cleanup_path=None):
+    P = json.load(open('page.json'))
+    G = pickle.load(open('glyphs.pkl', 'rb'))
+    cleanup = json.load(open(cleanup_path)) if cleanup_path and os.path.exists(cleanup_path) else {}
+    G, M = prepare(G, P, cleanup)
+    W, H, sp = P['W'], P['H'], P['spacing']; ruled = P['ruled']
+    C = pickle.load(open('clusters.pkl', 'rb'))
+    # spacing measured from the sample, then tightened the way the reference user preferred
+    intra = [b['x0'] - a['x1'] for ws in C.values() for w in ws for a, b in zip(w, w[1:])]
+    inter = [b[0]['x0'] - a[-1]['x1'] for ws in C.values() for a, b in zip(ws, ws[1:])]
+    mi = float(np.median(intra)) if intra else 0.05 * sp; mw = float(np.median(inter)) if inter else 0.45 * sp
+    letter_gap = letter_gap or (mi - 3.5 * sp / 59.5, mi - 0.5 * sp / 59.5)
+    word_gap = word_gap or (0.6 * mw, 0.82 * mw)
+    jit = 0.4 * sp / 59.5
+    # margins
+    starts = [ws[0][0]['x0'] for ws in C.values() if ws]
+    ends = [ws[-1][-1]['x1'] for ws in C.values() if ws]
+    left = float(np.percentile(starts, 20)) if starts else 0.03 * W
+    vx = [v['x'] for v in P['vlines'] if v['x'] < W / 3]
+    if vx: left = max(left, max(vx) + 0.15 * sp)
+    right = min(W * 0.98, float(np.percentile(ends, 95)) + 0.5 * sp) if ends else W * 0.97
+    FB = Fallback(M)
+    rnd = random.Random(seed)
+    raw = open(text_path, encoding='utf-8').read().replace('\r', '')
+    blocks = [b for b in raw.split('\n\n') if b.strip()]
+    pages = []; used_fb = set()
+
+    def new_page():
+        dark = np.zeros((H, W)); pages.append(dark); return dark
+    dark = new_page()
+
+    def place(gl, x, Lb):
+        a = gl['a']; y = int(round(Lb + gl['dy'] + rnd.uniform(-jit, jit))); x = int(round(x))
+        h, w = a.shape; ys, xs = max(0, y), max(0, x)
+        sub = a[ys - y:min(h, H - y), xs - x:min(w, W - x)]
+        if sub.size == 0: return
+        reg = dark[ys:ys + sub.shape[0], xs:xs + sub.shape[1]]; sub = sub[:reg.shape[0], :reg.shape[1]]
+        reg[:sub.shape[0], :sub.shape[1]] = np.maximum(reg[:sub.shape[0], :sub.shape[1]], sub)
+
+    def dots_over(gl, x, Lb):
+        # two small dots above a vowel (umlaut), size from the writer's stroke
+        r = max(1, int(round(M['sw'] / 2)))
+        yy = Lb + gl['dy'] - 0.12 * sp
+        for cx in (x + gl['w'] * 0.25, x + gl['w'] * 0.75):
+            d = np.zeros((2 * r + 1, 2 * r + 1)); Y, X = np.ogrid[-r:r + 1, -r:r + 1]; d[X * X + Y * Y <= r * r] = 1
+            place(dict(a=d, dy=0, w=2 * r + 1), cx - r, yy)
+
+    def write_word(word, x, Lb):
+        for u in units_for(word, G, FB, M, rnd, used_fb):
+            if u == 'DQ':
+                u = rnd.choice(G["'"]); x += 2 * sp / 59.5
+            if isinstance(u, tuple):
+                u = u[1]; place(u, x, Lb); dots_over(u, x, Lb)
+            else:
+                place(u, x, Lb)
+            x += u['w'] + rnd.uniform(*letter_gap)
+        return x
+
+    def width_of(word):
+        st = rnd.getstate(); tmp = dark.copy()
+        xe = write_word(word, 0, -10 * H)  # off-page dry run
+        rnd.setstate(st); dark[:] = tmp
+        return xe
+
+    row = 0
+    for bi, b in enumerate(blocks):
+        lines = b.strip().split('\n')
+        heading = lines[0].startswith('# ')
+        text = ' '.join(l.strip() for l in lines).lstrip('# ').strip()
+        indent = 0
+        if row >= len(ruled): dark = new_page(); row = 0
+        x = left + rnd.uniform(0, 0.08 * sp) + indent
+        for w in text.split():
+            wd = width_of(w)
+            if x + wd > right and x > left + 1:
+                row += 1; x = left + rnd.uniform(0, 0.08 * sp)
+                if row >= len(ruled): dark = new_page(); row = 0
+            x = write_word(w, x, ruled[row]) + rnd.uniform(*word_gap)
+        row += 2  # one empty line after every block, like the reference page
+    # paint pages
+    files = []
+    ink = np.array(P['ink_rgb']); paper = np.array(P['bg_rgb']); linec = np.array(P['line_rgb'] or [218, 218, 218])
+    for pi, dark in enumerate(pages):
+        img = np.ones((H, W, 3)) * paper
+        t = P['line_thickness']
+        for r in P['ruled']:
+            y = int(round(r - t / 2))
+            if 0 <= y < H: img[y:y + t, :] = linec
+        for v in P['vlines']:
+            x0 = int(round(v['x'] - v['w'] / 2)); img[:, x0:x0 + v['w']] = v['color']
+        img = img * (1 - dark[..., None]) + ink * dark[..., None]
+        im = Image.fromarray(img.clip(0, 255).astype(np.uint8))
+        name = f'{out_prefix}.png' if len(pages) == 1 else f'{out_prefix}_p{pi + 1}.png'
+        im.save(name); files.append(im)
+    files[0].save(f'{out_prefix}.pdf', save_all=True, append_images=files[1:], resolution=W / 8.27)
+    print(f'pages: {len(pages)}, last line used: {row - 2} of {len(ruled)}')
+    print('fallback font used for:', ''.join(sorted(used_fb)) or '-')
+    print('written:', f'{out_prefix}.pdf', 'and png')
+
+
+if __name__ == '__main__':
+    a = sys.argv[1:]
+    if not a: sys.exit(__doc__)
+    cmd = a[0]
+    if cmd == 'analyze': analyze(a[1])
+    elif cmd == 'segment': segment()
+    elif cmd == 'extract': extract(a[1])
+    elif cmd == 'sheet': sheet()
+    elif cmd == 'render':
+        opts = dict(seed=3)
+        rest = a[1:]; pos = []
+        i = 0
+        while i < len(rest):
+            if rest[i] == '--seed': opts['seed'] = int(rest[i + 1]); i += 2
+            elif rest[i] == '--letter-gap': opts['letter_gap'] = tuple(float(v) for v in rest[i + 1].split(',')); i += 2
+            elif rest[i] == '--word-gap': opts['word_gap'] = tuple(float(v) for v in rest[i + 1].split(',')); i += 2
+            elif rest[i] == '--cleanup': opts['cleanup_path'] = rest[i + 1]; i += 2
+            else: pos.append(rest[i]); i += 1
+        render(pos[0], pos[1], **opts)
+    else: sys.exit(__doc__)
