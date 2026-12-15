@@ -8,8 +8,8 @@ A [Claude skill](https://docs.claude.com/en/docs/agents-and-tools/agent-skills/o
 
 ## How it works
 1. **Your handwriting first.** Claude asks for something you already wrote by hand, e.g. an old essay or notes, on the lined or squared template you use (PNG, JPG or PDF). More text gives a more natural result.
-2. **Measure the paper.** Phone photos are corrected first (uneven light, rotation, bent paper). Page size, line spacing, line colour, margins, squared paper, writing on every second line and ink colour are measured from your page.
-3. **Cut out your letters.** Every letter group is cut from your sample and labelled. Labels whose shape does not fit (an `a` reaching below the line, a `b` as small as an `o`) are flagged automatically. Several variants are kept per letter.
+2. **Measure the paper.** Phone photos are corrected first (uneven light, rotation, bent paper, a camera held at an angle). Page size, line spacing, line colour, margins, squared paper, writing on every second line and ink colour are measured from your page.
+3. **Cut out your letters.** All letters of your sample are sorted into groups of the same shape, so Claude names a whole group at once ("these 20 are all e") and only reads single lines for the rest. Labels whose shape does not fit (an `a` reaching below the line, a `b` as small as an `o`) are flagged automatically. Several variants are kept per letter.
 4. **Question round.** Claude asks for:
    - subject, task type, grade level and length
    - vocabulary level, tone and sentence style
@@ -20,7 +20,8 @@ A [Claude skill](https://docs.claude.com/en/docs/agents-and-tools/agent-skills/o
    - straight lines and one baseline, with a natural hint of size and lean variation (`--vary`)
    - never the same letter sample twice in a row
    - tight letter spacing and natural word gaps
-   - hyphenation of long words (German, English, French, Spanish, Italian …), nothing runs past the edge
+   - hyphenation of long words only where a student would (German, English, French, Spanish, Italian …), nothing runs past the edge
+   - your measured ink colour, or a colour you choose (`--ink blue`)
    - your ink colour and your paper, or your blank template page as the real background (`--template`)
    - optional underlined heading (`--heading underline`)
    - PNG + PDF output at the real page size (A4, Letter, or the size of your PDF), more pages if needed
@@ -37,7 +38,9 @@ Characters that are missing from your document are rebuilt from your own strokes
 Requirements for the scripts: Python 3, `numpy`, `pillow`, `scipy` and (for hyphenation) `pyphen`: `pip install numpy pillow scipy pyphen`. PDF samples need `pdftoppm` (poppler) or PyMuPDF.
 
 ## Tests
-`python3 -m pytest tests` runs the whole pipeline on synthetic handwriting pages: a clean scan, a rotated, bent and unevenly lit photo, squared paper with every second line, a PDF in Letter size with a template, deliberately wrong labels, an overlong word, and error messages.
+`python3 -m pytest tests` runs the whole pipeline on synthetic handwriting pages: a clean scan, untidy letters, a rotated, bent and unevenly lit photo, a tilted JPG photo, squared paper with every second line, a PDF in Letter size with a template, labelling by groups, deliberately wrong labels, an overlong word, the personal profile ZIP, and error messages. The test pages are generated from a handwriting font, not real handwriting.
+
+Code: `scripts/hw.py` is the command line; the work is in `scripts/hwlib/` (`photo`, `sample`, `letters`, `layout`, `common`).
 
 ## Privacy
 Your handwriting sample and the letters cut from it stay in your session. `.gitignore` blocks images, PDFs and letter files, so they are never committed by accident.
@@ -53,8 +56,8 @@ Ein Claude-Skill, der bei Schreibaufgaben (Aufsatz, Kommentar, Zusammenfassung, 
 
 **Ablauf:**
 1. Zuerst fragt Claude nach etwas, das du schon von Hand geschrieben hast, z. B. einem alten Aufsatz oder Notizen, auf deiner üblichen Linierung oder Karierung (PNG, JPG oder PDF).
-2. Dann vermisst Claude dein Papier. Handyfotos werden vorher korrigiert: Licht, Schräglage, gewölbtes Papier.
-3. Danach schneidet Claude deine echten Buchstaben aus. Labels, die nicht zur Form passen, werden automatisch markiert.
+2. Dann vermisst Claude dein Papier. Handyfotos werden vorher korrigiert: Licht, Schräglage, gewölbtes Papier, schräg gehaltene Kamera.
+3. Danach schneidet Claude deine echten Buchstaben aus. Gleich aussehende Buchstaben werden in Gruppen sortiert, damit Claude eine ganze Gruppe auf einmal benennt. Labels, die nicht zur Form passen, werden automatisch markiert.
 4. In einer Fragerunde geht es um:
    - Fach, Klassenstufe und Länge
    - Wortschatz-Niveau, Sprechstil und Satzbau
@@ -64,7 +67,8 @@ Ein Claude-Skill, der bei Schreibaufgaben (Aufsatz, Kommentar, Zusammenfassung, 
 6. Der Text wird mit deinen Buchstaben gesetzt:
    - gerade Zeilen mit leichter, natürlicher Variation in Größe und Neigung
    - nie zweimal hintereinander dieselbe Buchstabenvariante
-   - enge Buchstaben, natürliche Wortabstände, Silbentrennung bei langen Wörtern
+   - enge Buchstaben, natürliche Wortabstände, Silbentrennung nur bei langen Wörtern
+   - deine gemessene Tintenfarbe oder eine selbst gewählte (`--ink blue`)
    - deine Tintenfarbe und deine Linierung, oder deine leere Vorlage als echter Hintergrund
    - PDF in der echten Seitengröße (A4, Letter oder wie dein PDF)
 7. Am Ende prüft Claude die Seite anhand einer Checkliste.

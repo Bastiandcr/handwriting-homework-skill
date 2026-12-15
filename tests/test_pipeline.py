@@ -65,10 +65,10 @@ class Pipeline(unittest.TestCase):
 
     def test_no_identical_neighbours(self):
         self.prepare()
-        from importlib import util
-        spec = util.spec_from_file_location('hw', HW); hw = util.module_from_spec(spec); spec.loader.exec_module(hw)
+        sys.path.insert(0, os.path.join(HERE, '..', 'scripts'))
+        from hwlib.layout import Picker
         import random
-        pick = hw.Picker(random.Random(1)); lst = ['a', 'b', 'c']
+        pick = Picker(random.Random(1)); lst = ['a', 'b', 'c']
         seq = [pick('x', lst) for _ in range(200)]
         self.assertTrue(all(a != b for a, b in zip(seq, seq[1:])))
         self.assertTrue(all(len({a, b, c}) == 3 for a, b, c in zip(seq, seq[1:], seq[2:])))
@@ -173,6 +173,24 @@ class Pipeline(unittest.TestCase):
         g = self.page()
         self.assertGreater(g[:, int(g.shape[1] * 0.975):].min(), 120)
         self.assertIn('hyphenation: off', out)
+
+    def test_profile_zip_is_complete(self):
+        self.prepare()
+        run(self.d, 'profile', 'me.zip')
+        import zipfile
+        names = zipfile.ZipFile(os.path.join(self.d, 'me.zip')).namelist()
+        for f in ('scripts/hw.py', 'scripts/hwlib/layout.py', 'assets/Kalam-Regular.ttf', 'profile/glyphs.pkl', 'SKILL.md'):
+            self.assertIn('handwriting-homework/' + f, names)
+        self.assertFalse(any('tests/' in n or '__pycache__' in n for n in names))
+        # the profile works on its own: unpack it, copy the letters into a new work folder and render
+        w = os.path.join(self.d, 'unpacked'); zipfile.ZipFile(os.path.join(self.d, 'me.zip')).extractall(w)
+        work = os.path.join(self.d, 'work2'); os.makedirs(work)
+        prof = os.path.join(w, 'handwriting-homework', 'profile')
+        for f in os.listdir(prof): shutil.copy(os.path.join(prof, f), work)
+        shutil.copy(os.path.join(self.d, 'text.txt'), work)
+        p = subprocess.run([sys.executable, '-I', os.path.join(w, 'handwriting-homework', 'scripts', 'hw.py'),
+                            'render', 'text.txt', 'out'], cwd=work, capture_output=True, text=True)
+        self.assertEqual(p.returncode, 0, p.stderr)
 
     def test_friendly_errors(self):
         out = run(self.d, 'segment', ok=False)
