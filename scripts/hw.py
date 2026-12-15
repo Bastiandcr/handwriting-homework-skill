@@ -220,6 +220,16 @@ def prepare(G, P, cleanup):
         if k in G: G[k] = [g for j, g in enumerate(G[k]) if j not in set(idx)]
     for k in cleanup.get('remove_keys', []): G.pop(k, None)
     G = {k: v for k, v in G.items() if v}
+    # 0) strip stray marks: tiny separate pieces in letters that are written in one stroke
+    multi = set('ijäöüÄÖÜ!?:;"%=') | PUNCT
+    for k, v in G.items():
+        if any(c in multi for c in k): continue
+        for g in v:
+            labm, n = nd.label(g['a'] > 0.3)
+            if n < 2: continue
+            sizes = nd.sum(np.ones_like(labm), labm, range(1, n + 1))
+            keep = np.isin(labm, [j + 1 for j, sz in enumerate(sizes) if sz >= 0.2 * sizes.max()])
+            g['a'] = g['a'] * nd.binary_dilation(keep, iterations=2)
     # 1) per source line baseline offset (median bottom of x-height letters)
     bottoms = {}
     for k, v in G.items():
@@ -324,11 +334,13 @@ def resize_alpha(a, h=None, w=None):
 def scale_keep_stroke(a, f, sw):
     """Scale a letter by f but keep the pen width (plain scaling would make strokes f times thicker)."""
     out = resize_alpha(a, h=a.shape[0] * f, w=a.shape[1] * f)
-    r = int(round(sw * (f - 1) / 2))
+    r = int(round(sw * (f - 1) / 2 * 0.5))  # gentle: stronger erosion breaks thin joins
     if r >= 1:
         Y, X = np.ogrid[-r:r + 1, -r:r + 1]
         out = nd.grey_erosion(out, footprint=(X * X + Y * Y) <= r * r)
         out = nd.grey_dilation(out, size=(2, 2)) * 0.5 + out * 0.5   # soften the eroded edge
+    ink = out[out > 0.1]
+    if ink.size: out = out / max(0.3, float(np.percentile(ink, 95)))   # same darkness as the writer's pen
     return np.clip(out, 0, 1)
 
 
