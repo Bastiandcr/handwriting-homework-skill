@@ -1,6 +1,10 @@
 # Handwriting Homework: a Claude skill
 
-**Deutsch weiter unten.**
+**Your text, in your own handwriting, on your own paper.** · **[Deutsch weiter unten](#deutsch).**
+
+![From a page you already wrote to a new page in your letters](docs/demo.png)
+
+**Quick start:** green **Code** button → **Download ZIP** → in the Claude app: Settings → Capabilities → Skills → upload the whole ZIP. Then send Claude a page you wrote by hand and your assignment. If you like it, a ⭐ on GitHub helps others find it.
 
 A [Claude skill](https://docs.claude.com/en/docs/agents-and-tools/agent-skills/overview) that helps with a written school assignment (essays, comments, summaries, written answers) in any subject and any language. It delivers the result as a page in **your own handwriting** on **your own paper template**, e.g. a Goodnotes page.
 
@@ -53,6 +57,8 @@ Use this for your own work, and check whether your school allows AI help with ho
 ---
 
 ## Deutsch
+
+**Kurzstart:** grüner Button **Code** → **Download ZIP** → in der Claude-App: Einstellungen → Fähigkeiten → Skills → die ganze ZIP hochladen. Dann Claude eine handgeschriebene Seite und die Aufgabe schicken. Gefällt dir der Skill, hilft ein ⭐ auf GitHub anderen, ihn zu finden.
 
 Ein Claude-Skill, der bei Schreibaufgaben (Aufsatz, Kommentar, Zusammenfassung, schriftliche Antworten) in **jedem Fach und jeder Sprache** hilft. Das Ergebnis kommt als Seite in **deiner eigenen Handschrift** auf **deiner eigenen Vorlage**, z. B. einer Goodnotes-Seite. **Nicht möglich:** Formeln, Rechenwege, Zeichnungen, Tabellen.
 
