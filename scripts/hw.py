@@ -4,9 +4,11 @@ reusable letter samples and render new text with them on the same paper.
 
 Subcommands (run in a work folder, e.g. ./hw_work):
   analyze  <page_image>                 -> page.json  (paper size, ruled lines, colours, margins)
-  segment                               -> clusters.pkl + grid_<line>.png (numbered letter groups per line)
-  extract  <labels.json>                -> glyphs.pkl  (letter samples with alpha masks)
-  sheet                                 -> sheet.png   (contact sheet of every sample, with indexes)
+  segment                               -> clusters.pkl; lists the text lines, richest first
+  grid     <lines, e.g. 3,7,9>          -> grid.png    (up to 3 lines as written, enlarged, numbered letter groups)
+  extract  <labels.json> [--text t.txt] -> glyphs.pkl  (letter samples); with --text: which letters of t.txt still lack samples
+  sheet    [--text t.txt] [--key e]     -> sheet.png   (up to 8 samples per letter t.txt uses; --key: all samples of one letter)
+  preview  <page.png>                   -> preview.png (small copy of a rendered page for checking)
   render   <text.txt> <out_prefix> [--seed N] [--letter-gap a,b] [--word-gap a,b] [--cleanup cleanup.json] [--neat 0..1]
                                         -> out_prefix.png / out_prefix.pdf (one PNG per page, one PDF)
 Requires: numpy, pillow, scipy.
@@ -123,27 +125,55 @@ def segment():
         out[li] = words
     np.save('labels_map.npy', lab)
     pickle.dump(out, open('clusters.pkl', 'wb'))
-    # grids for labelling
+    rich = sorted(out, key=lambda li: -sum(len(w) for w in out[li]))
+    print('text lines (line: letter groups), richest first:')
+    print('  ' + ', '.join(f'{li}: {sum(len(w) for w in out[li])}' for li in rich))
+    print('next: python3 hw.py grid ' + ','.join(str(li) for li in rich[:3]))
+
+
+def grid(lines):
+    """The chosen lines as they are written (each split into two halves and enlarged), every letter
+    group boxed and numbered: even numbers above, odd below. Up to 3 lines per call keeps it readable."""
+    P = json.load(open('page.json')); C = pickle.load(open('clusters.pkl', 'rb'))
+    sp = P['spacing']; ruled = P['ruled']
     im = Image.open(P['image']).convert('L')
-    F = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', 16) if os.path.exists('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf') else ImageFont.load_default()
-    for li, words in out.items():
-        cl = [c for w in words for c in w]
-        L = ruled[li]; cols = 12; cw, ch = 120, 130
-        rows = (len(cl) + cols - 1) // cols
-        G = Image.new('L', (cols * cw, rows * ch), 255); d = ImageDraw.Draw(G)
-        for k, c in enumerate(cl):
-            cr = im.crop((c['x0'] - 2, int(L - sp), c['x1'] + 2, int(L + 0.45 * sp)))
-            s = min(2.0, (cw - 6) / max(1, cr.width), (ch - 24) / max(1, cr.height))
-            cr = cr.resize((max(1, int(cr.width * s)), max(1, int(cr.height * s))))
-            X = (k % cols) * cw; Y = (k // cols) * ch
-            G.paste(cr, (X + 3, Y + 20)); d.text((X + 3, Y + 1), str(k), fill=0, font=F)
-            d.rectangle([X, Y, X + cw - 1, Y + ch - 1], outline=180)
-        G.save(f'grid_{li:02d}.png')
-        print(f'line {li:2d} (y={L:.0f}): {len(cl)} groups in {len(words)} words  -> grid_{li:02d}.png')
+    lines = [li for li in lines if li in C][:3]
+    top, bot = int(1.0 * sp), int(0.45 * sp)
+    strips = []                                   # (line, first index, groups)
+    for li in lines:
+        cl = [c for w in C[li] for c in w]
+        n, best = len(cl), None                   # split between two words, near half of the groups
+        acc = 0
+        for w in C[li][:-1]:
+            acc += len(w)
+            if best is None or abs(acc - len(cl) / 2) < abs(best - len(cl) / 2): best = acc
+        if best: n = best
+        strips.append((li, 0, cl[:n]))
+        if cl[n:]: strips.append((li, n, cl[n:]))
+    width = max(g[-1]['x1'] - g[0]['x0'] for _, _, g in strips) + 8
+    f = min(1.9, 1450 / width)
+    fs = max(14, int(9 * f))
+    F = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', fs) if os.path.exists('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf') else ImageFont.load_default()
+    pad = fs + 4; sh = int((top + bot) * f); rh = sh + 2 * pad + 4
+    out = Image.new('L', (int(width * f) + 70, rh * len(strips)), 255); d = ImageDraw.Draw(out)
+    for r, (li, k0, cl) in enumerate(strips):
+        L = ruled[li]; Y = r * rh; x0 = cl[0]['x0'] - 4; x1 = cl[-1]['x1'] + 4
+        crop = Image.new('L', (width, top + bot), 255)        # only this half; white beyond it
+        crop.paste(im.crop((x0, int(L - top), min(x1, P['W']), int(L + bot))), (0, 0))
+        out.paste(crop.resize((int(crop.width * f), sh), Image.LANCZOS), (70, Y + pad))
+        d.text((4, Y + pad + sh // 3), f'L{li}' + ('' if k0 == 0 else '+'), fill=0, font=F)
+        for k, c in enumerate(cl, start=k0):
+            a, b = 70 + (c['x0'] - x0) * f, 70 + (c['x1'] - x0) * f
+            d.rectangle([a - 1, Y + pad, b, Y + pad + sh - 1], outline=170)
+            d.text((a, Y + 1 if k % 2 == 0 else Y + pad + sh + 1), str(k), fill=0, font=F)
+        d.line([0, Y + rh - 1, out.width, Y + rh - 1], fill=120)
+    out.save('grid.png')
+    print('grid.png:', ', '.join(f'line {li} = {sum(len(w) for w in C[li])} groups' for li in lines),
+          '(a line continues in the strip marked +)')
 
 
 # ---------------------------------------------------------------- extract
-def extract(labels_path):
+def extract(labels_path, text_path=None):
     P = json.load(open('page.json'))
     _, g, _ = load_gray(P['image'])
     C = pickle.load(open('clusters.pkl', 'rb')); lab = np.load('labels_map.npy')
@@ -171,9 +201,36 @@ def extract(labels_path):
             glyphs.setdefault(t, []).append(gl)
     pickle.dump(glyphs, open('glyphs.pkl', 'wb'))
     print('samples:', {k: len(v) for k, v in sorted(glyphs.items())})
-    have = set(''.join(glyphs))
-    need = set('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789')
-    print('missing characters (will use fallback):', ''.join(sorted(need - have)))
+    if text_path:
+        print(coverage(glyphs, open(text_path, encoding='utf-8').read()))
+    else:
+        have = set(''.join(glyphs))
+        need = set('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789')
+        print('missing characters (will use fallback):', ''.join(sorted(need - have)))
+
+
+def coverage(glyphs, text):
+    """Which letters of the text still need samples. Lowercase letters want 2-6 variants (more for frequent ones),
+    so the page keeps the same variety as with a fully labelled sample."""
+    from collections import Counter
+    used = Counter(c for c in text if c.isalnum())
+    single = {k: len(v) for k, v in glyphs.items() if len(k) == 1}
+    inside = set(''.join(k for k in glyphs if len(k) > 1))
+    swap = lambda c: c.lower() if c.isupper() else c.upper()
+    lacking = [c for c in sorted(used, key=lambda c: -used[c])
+               if single.get(c, 0) < (min(6, 2 + used[c] // 10) if c.islower() else 1)
+               and not (c.isupper() and c.lower() in LIKE_UPPER and single.get(c.lower(), 0))
+               and not (c in 'äöüÄÖÜ' and single.get(UMLAUT[c], 0))
+               and not (c == '0' and single.get('O', 0)) and not (c == '1' and (single.get('l') or single.get('I')))]
+    weak = [c for c in lacking if single.get(c, 0) or c in inside]
+    none = [c for c in lacking if c not in weak]
+    must = [c for c in lacking if c in "abcdefghijklmnopqrstuvwxyz" and (c in none or used[c] >= 10)]
+    if not lacking:
+        return 'coverage: every letter of the text has enough samples. Stop labelling.'
+    msg = (f'coverage: few variants for {"".join(weak) or "-"}; none for {"".join(none) or "-"} (most frequent first). ')
+    if must:
+        return msg + f'Label 3 more lines for {"".join(must)} - stop if the last batch did not reduce this list or 12 lines are labelled.'
+    return msg + 'Enough to render: the rest is derived or comes from the font. Stop labelling.'
 
 
 def rescale(g, f):
@@ -184,19 +241,36 @@ def rescale(g, f):
 
 
 # ---------------------------------------------------------------- sheet
-def sheet():
+def sheet(text_path=None, key=None):
     G = pickle.load(open('glyphs.pkl', 'rb'))
     F = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', 12) if os.path.exists('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf') else ImageFont.load_default()
-    keys = sorted(G); rh = 100
-    img = Image.new('L', (1600, rh * len(keys)), 255); d = ImageDraw.Draw(img)
-    for r, k in enumerate(keys):
-        d.text((5, r * rh + 30), repr(k), fill=0, font=F); x = 60
-        for j, gl in enumerate(G[k]):
+    keys = sorted(G)
+    if text_path:   # only what the text needs: its letters, and groups made of its letters
+        t = open(text_path, encoding='utf-8').read()
+        keys = [k for k in keys if len(k) == 1 and k in t]
+    if key:         # one letter with all its samples, wrapped over several rows
+        keys = []; allg = G.get(key, [])
+        for i in range(0, len(allg), 8): G[f'{key}#{i}'] = allg[i:i + 8]; keys.append(f'{key}#{i}')
+    # three columns, at most 8 samples a key: one readable image instead of a very long strip
+    cw, rh, cols = 520, 78, 3
+    rows = (len(keys) + cols - 1) // cols
+    img = Image.new('L', (cw * cols, rh * max(1, rows)), 255); d = ImageDraw.Draw(img)
+    for n, k in enumerate(keys):
+        X, Y = (n // rows) * cw, (n % rows) * rh
+        d.text((X + 4, Y + 30), repr(k), fill=0, font=F); x = X + 56
+        for j, gl in enumerate(G[k][:8]):
             im = Image.fromarray((255 - gl['a'] * 255).astype(np.uint8))
-            if x + im.width > 1595: break
-            d.text((x, r * rh + 2), str(j), fill=0, font=F)
-            img.paste(im, (x, r * rh + 16 + int(max(0, min(60, gl['dy'] + 60))))); x += max(im.width, 22) + 12
+            if im.height > rh - 14: im = im.resize((max(1, im.width * (rh - 14) // im.height), rh - 14))
+            if x + im.width > X + cw - 6: break
+            d.text((x, Y + 1), str(j + (int(k.split('#')[1]) if '#' in k else 0)), fill=0, font=F)
+            img.paste(im, (x, Y + 13 + max(0, min(rh - 14 - im.height, int(gl['dy'] + 50))))); x += max(im.width, 20) + 8
+        d.line([X, Y + rh - 1, X + cw - 10, Y + rh - 1], fill=225)
     img.save('sheet.png'); print('sheet.png written,', len(keys), 'keys')
+
+
+def preview(page):
+    im = Image.open(page).convert('L'); f = 1000 / im.width
+    im.resize((1000, int(im.height * f)), Image.LANCZOS).save('preview.png'); print('preview.png written')
 
 
 # ---------------------------------------------------------------- render helpers
@@ -641,8 +715,10 @@ if __name__ == '__main__':
     cmd = a[0]
     if cmd == 'analyze': analyze(a[1])
     elif cmd == 'segment': segment()
-    elif cmd == 'extract': extract(a[1])
-    elif cmd == 'sheet': sheet()
+    elif cmd == 'grid': grid([int(x) for x in a[1].split(',')])
+    elif cmd == 'extract': extract(a[1], a[a.index('--text') + 1] if '--text' in a else None)
+    elif cmd == 'sheet': sheet(a[a.index('--text') + 1] if '--text' in a else None, a[a.index('--key') + 1] if '--key' in a else None)
+    elif cmd == 'preview': preview(a[1])
     elif cmd == 'render':
         opts = dict(seed=3)
         rest = a[1:]; pos = []
