@@ -49,6 +49,7 @@ class Pipeline(unittest.TestCase):
 
     def test_clean_scan(self):
         out = self.prepare()
+        self.assertEqual(out.count('writing lines'), 1)     # each command runs once (it once ran twice)
         self.assertNotIn('CHECK', out)                      # correct labels are not flagged
         P = json.load(open(os.path.join(self.d, 'page.json')))
         self.assertAlmostEqual(P['spacing'], 60, delta=1)
@@ -100,7 +101,7 @@ class Pipeline(unittest.TestCase):
         labels = make_sample(os.path.join(self.d, 'sample.png'), rough=True)
         run(self.d, 'analyze', 'sample.png'); run(self.d, 'segment')
         out = run(self.d, 'cluster')
-        self.assertTrue(os.path.exists(os.path.join(self.d, 'clusters.png')))
+        self.assertTrue(os.path.exists(os.path.join(self.d, 'clusters_1.png')))
         good = matching_labels(self.d, labels)
         truth = {(e['line'], i): t for e in good for i, t in enumerate(e['tokens'].split())}
         CJ = json.load(open(os.path.join(self.d, 'clusters.json')))

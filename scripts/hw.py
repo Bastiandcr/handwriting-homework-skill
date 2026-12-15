@@ -7,7 +7,7 @@ Subcommands (run in a work folder, e.g. ./hw_work):
                                         -> page.json  (paper size, ruled lines, colours, margins); photos are
                                            evened out (lighting), rotated straight and un-bent first
   segment                               -> clusters.pkl; lists the text lines, richest first
-  cluster  [--threshold 0.5]             -> clusters.png / clusters.json: all letter boxes grouped by shape, to label whole groups
+  cluster  [--threshold 0.5]             -> clusters_1.png, _2 ... / clusters.json: letter boxes grouped by shape, to label whole groups
   grid     <lines, e.g. 3,7,9>          -> grid.png    (up to 3 lines as written, enlarged, numbered letter groups)
   extract  <labels.json> [--text t.txt] -> glyphs.pkl  (letter samples); flags labels that look wrong;
                                            with --text: which letters of t.txt still lack samples
@@ -76,10 +76,6 @@ def main(a):
         render(rest[0], rest[1], **o)
     else:
         sys.exit(__doc__)
-
-
-if __name__ == '__main__':
-    main(sys.argv[1:])
 
 
 if __name__ == '__main__':

@@ -11,7 +11,7 @@ Speak the user's language. Write the answer in the language the assignment requi
 If `scripts/hw.py` or `assets/ShadowsIntoLight.ttf` is missing, the skill is installed incompletely. Try once to download and unpack `https://github.com/Bastiandcr/handwriting-homework-skill/archive/refs/heads/main.zip` and use that folder as `SKILL_DIR`. If that fails, tell the user: "The skill is installed incompletely: scripts/hw.py is missing. Download the repository as a ZIP and upload the whole ZIP under Settings → Capabilities → Skills, not just SKILL.md." Never write your own replacement pipeline.
 
 **Save the user's usage limit.** Every image you read stays in the chat and is paid for again on every later turn:
-- Read only the images named below (`clusters.png`, `grid.png`, `sheet.png`, `preview.png`). Never read full-size pages, `hw.py` or this file again.
+- Read only the images named below (`clusters_1.png` …, `grid.png`, `sheet.png`, `preview.png`). Never read full-size pages, `hw.py` or this file again.
 - Every tool call re-reads the whole chat: chain commands in one call (`analyze && segment && grid …`, `extract … && sheet …`, `render … && preview …`) and write files with the same call.
 - Ask all questions in at most two clickable rounds. Keep messages short.
 
@@ -54,7 +54,7 @@ python3 -I "$SKILL_DIR"/scripts/hw.py analyze /path/to/sample.jpg && python3 -I 
 ```
 `analyze` (also .pdf) writes page.json and fixes photos (light, rotation, bent paper, tilted camera) into `*_fixed.png`; no ruled lines → ask for a lined page. `segment` lists the text lines, richest first. `cluster` sorts all letter boxes by shape into groups.
 
-**First label groups.** Read `clusters.png` once: one row per group (`C1 (20)` = group 1 with 20 boxes), its most unusual members first. Label every group that is clearly one letter:
+**First label groups.** Read `clusters_1.png` once (24 groups, biggest first; `clusters_2.png` … only if letters are still missing): one row per group (`C1 (20)` = group 1 with 20 boxes), its most unusual members first. Label every group that is clearly one letter:
 ```json
 [{"cluster": 1, "token": "e"}, {"cluster": 5, "token": "l", "except": [0, 3]}]
 ```

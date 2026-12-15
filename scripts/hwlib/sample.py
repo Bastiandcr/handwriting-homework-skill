@@ -204,7 +204,7 @@ def box_alpha(c, g, lab, paper, inkv):
 
 def cluster(threshold=0.5, show=12):
     """Group all letter boxes of the page by shape, size and position on the line, so whole groups can be
-    labelled at once. Writes clusters.json and clusters.png (the most unusual members of each group first)."""
+    labelled at once. Writes clusters.json and clusters_1.png, clusters_2.png ... (24 groups each, biggest first)."""
     for f, h in (('page.json', 'run analyze first'), ('clusters.pkl', 'run segment first')): need(f, h)
     from scipy.cluster.hierarchy import linkage, fcluster
     P = json.load(open('page.json')); C = pickle.load(open('clusters.pkl', 'rb')); lab = np.load('labels_map.npy')
@@ -235,25 +235,36 @@ def cluster(threshold=0.5, show=12):
         out[str(n)] = [[b[0], b[1]] for b, _ in mem]
     json.dump(out, open('clusters.json', 'w'))
     # picture: one row per group, its most unusual members numbered
-    f = 46 / sp; top, bot = 1.0 * sp, 0.45 * sp; rh = int((top + bot) * f) + 18
+    # thumbnails sized by the writer's letters, not by the line spacing: small writing on wide lines
+    # must still be big enough to tell n from u
+    xh = float(np.percentile([c['y1'] - c['y0'] for _, _, c in boxes], 30))
+    f = float(np.clip(26 / max(4.0, xh), 46 / sp, 3.0))
+    top, bot = min(1.0 * sp, 3.0 * xh), min(0.45 * sp, 1.3 * xh); rh = int((top + bot) * f) + 18
+    gray = im.convert('L')
     Fn = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', 13) if os.path.exists('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf') else ImageFont.load_default()
-    cw, cols = 760, 2; rows = (len(groups) + cols - 1) // cols
-    sheet_ = Image.new('L', (cw * cols, max(1, rows) * rh), 255); d = ImageDraw.Draw(sheet_)
-    for n, mem in enumerate(groups):
-        X, Y = (n // rows) * cw, (n % rows) * rh
-        d.text((X + 4, Y + rh // 3), f'C{n + 1}', fill=0, font=Fn); d.text((X + 4, Y + rh // 3 + 15), f'({len(mem)})', fill=90, font=Fn)
-        x = X + 52
-        for j, ((li, i, c), _) in enumerate(mem[:show]):
-            L = P['ruled'][li]
-            crop = im.convert('L').crop((c['x0'] - 2, int(L - top), c['x1'] + 2, int(L + bot)))
-            crop = crop.resize((max(1, int(crop.width * f)), int((top + bot) * f)), Image.LANCZOS)
-            if x + crop.width > X + cw - 8: break
-            sheet_.paste(crop, (x, Y + 14)); d.text((x, Y), str(j), fill=0, font=Fn)
-            x += crop.width + 10
-        d.line([X, Y + rh - 1, X + cw - 10, Y + rh - 1], fill=200)
-    sheet_.save('clusters.png')
+    # several pictures of 24 groups each, biggest groups first: one huge picture would be shrunk when read
+    cw, cols, per = 760, 2, 24
+    for old in glob.glob('clusters*.png'): os.remove(old)
+    files = []
+    for p0 in range(0, len(groups), per):
+        page = groups[p0:p0 + per]; rows = (len(page) + cols - 1) // cols
+        sheet_ = Image.new('L', (cw * cols, max(1, rows) * rh), 255); d = ImageDraw.Draw(sheet_)
+        for n, mem in enumerate(page):
+            X, Y = (n // rows) * cw, (n % rows) * rh
+            d.text((X + 4, Y + rh // 3), f'C{p0 + n + 1}', fill=0, font=Fn); d.text((X + 4, Y + rh // 3 + 15), f'({len(mem)})', fill=90, font=Fn)
+            x = X + 52
+            for j, ((li, i, c), _) in enumerate(mem[:show]):
+                L = P['ruled'][li]
+                crop = gray.crop((c['x0'] - 2, int(L - top), c['x1'] + 2, int(L + bot)))
+                crop = crop.resize((max(1, int(crop.width * f)), int((top + bot) * f)), Image.LANCZOS)
+                if x + crop.width > X + cw - 8: break
+                sheet_.paste(crop, (x, Y + 14)); d.text((x, Y), str(j), fill=0, font=Fn)
+                x += crop.width + 10
+            d.line([X, Y + rh - 1, X + cw - 10, Y + rh - 1], fill=200)
+        name = f'clusters_{p0 // per + 1}.png'; sheet_.save(name); files.append(name)
     n_in = sum(len(m) for m in groups)
-    print(f'clusters.png: {len(groups)} groups with {n_in} of {len(boxes)} boxes (most unusual members shown first). '
+    print(f'{", ".join(files)}: {len(groups)} groups with {n_in} of {len(boxes)} boxes, biggest groups first '
+          '(most unusual members first in each row). Read clusters_1.png first; the next ones only if letters are still missing. '
           'Label a group with {"cluster": N, "token": "e"} in labels.json; add "except": [numbers] for members that '
           'are a different letter; skip groups that are mixed or unclear.')
 
@@ -275,7 +286,7 @@ def extract(labels_path, text_path=None):
         if 'cluster' not in e: continue
         need('clusters.json', 'run cluster first')
         CJ = json.load(open('clusters.json'))
-        if str(e['cluster']) not in CJ: fail(f'cluster {e["cluster"]} does not exist (see clusters.png)')
+        if str(e['cluster']) not in CJ: fail(f'cluster {e["cluster"]} does not exist (see clusters_1.png ...)')
         skip = set(int(x) for x in e.get('except', []))
         for j, (li, i) in enumerate(CJ[str(e['cluster'])]):
             if j in skip or (li, i) in explicit: continue

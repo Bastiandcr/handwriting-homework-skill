@@ -177,6 +177,14 @@ class Fallback:
         if a is None: return None
         (bb0, baseline_y) = info
         h0 = a.shape[0]; t0 = bb0[1] - baseline_y
+        # the font is sized to the writer's capitals; small letters are scaled to the writer's own x-height,
+        # because many people write small letters much smaller in relation to their capitals than a font does
+        if not ch.isupper() and not ch.isdigit() and ch not in PUNCT:
+            xa, _ = self.raw('x')
+            fx = self.M['xh'] / max(1, xa.shape[0]) if xa is not None else 1.0
+            if abs(fx - 1) > 0.05:
+                fx = float(np.clip(fx, 0.5, 1.5))
+                a = resize_alpha(a, h=a.shape[0] * fx, w=a.shape[1] * fx); t0 *= fx; h0 = a.shape[0]
         # same lean, pen width and darkness as the writer's own letters
         if abs(self.slant - self.font_slant) > 0.02:
             a = shear_alpha(a, self.slant - self.font_slant, -t0)
