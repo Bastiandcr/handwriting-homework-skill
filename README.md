@@ -25,7 +25,7 @@ A [Claude skill](https://docs.claude.com/en/docs/agents-and-tools/agent-skills/o
 Characters that are missing from your document are rebuilt from your own strokes: dots from your i-dots, `! 1 I l` from your l, brackets and dashes with your pen width, umlaut dots from your i-dots. Only what is still missing, e.g. `?` or a capital you never wrote, comes from a fallback font (Shadows Into Light, OFL) sized to match your writing.
 
 ## Install
-- **Claude.ai / Claude app:** download this repository as a ZIP and upload it under Settings → Capabilities → Skills.
+- **Claude.ai / Claude app:** download this repository as a ZIP (green **Code** button → **Download ZIP**) and upload **the whole ZIP** under Settings → Capabilities → Skills. Uploading only `SKILL.md` does not work: the skill needs `scripts/hw.py` and the font in `assets/`.
 - **Claude Code:** copy the folder to `~/.claude/skills/handwriting-homework/`.
 
 Requirements for the scripts: Python 3, `numpy`, `pillow` and `scipy` (`pip install numpy pillow scipy`).
@@ -60,7 +60,9 @@ Ein Claude-Skill, der bei Schreibaufgaben in **jedem Fach und jeder Sprache** hi
 
 Fehlende Satzzeichen und Zeichen baut Claude aus deinen eigenen Strichen nach: Punkte aus deinen i-Punkten, `!` und `1` aus deinem l, Klammern und Striche in deiner Stiftbreite. Nur was dann noch fehlt, z. B. `?`, kommt aus einer ähnlichen Schrift.
 
-**Installieren:** Repository als ZIP herunterladen und in Claude unter Einstellungen → Fähigkeiten → Skills hochladen.
+**Installieren:** Repository als ZIP herunterladen (grüner Button **Code** → **Download ZIP**) und **die ganze ZIP-Datei** in Claude unter Einstellungen → Fähigkeiten → Skills hochladen. Nur die `SKILL.md` hochzuladen reicht nicht: Der Skill braucht auch `scripts/hw.py` und die Schrift in `assets/`.
+
+**Schreibschrift:** Am besten funktioniert eine Schrift mit getrennten Buchstaben. Bei verbundener Schreibschrift setzt Claude ganze Wortstücke aus deiner Schrift zusammen. Fehlen dann noch viele Buchstaben, bittet Claude um eine zweite Seite in Druckschrift.
 
 **Datenschutz:** Deine Handschrift bleibt in deiner Sitzung und wird nicht ins Repository übernommen.
 

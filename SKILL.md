@@ -11,6 +11,12 @@ All tooling is in `scripts/hw.py` (needs `numpy`, `pillow`, `scipy`; install wit
 `SKILL_DIR` below means the folder that contains this SKILL.md (set it first, e.g. `SKILL_DIR=/path/to/handwriting-homework`).
 Work in a separate folder, e.g. `hw_work/`, and run every command from inside it.
 
+**Before Step 1, check the installation.** `$SKILL_DIR/scripts/hw.py` and `$SKILL_DIR/assets/ShadowsIntoLight.ttf` must exist.
+If they are missing, the skill was installed incompletely (often only SKILL.md was uploaded):
+1. Try once to fetch the full skill: download `https://github.com/Bastiandcr/handwriting-homework-skill/archive/refs/heads/main.zip`, unpack it into a new folder and use that folder as `SKILL_DIR`.
+2. If that is not possible, stop and tell the user in their language: "The skill is installed incompletely: the tool scripts/hw.py is missing. Please download handwriting-homework.zip from the repository's Releases page (or the repository as a ZIP) and upload the whole ZIP in Claude under Settings → Capabilities → Skills, not just SKILL.md."
+3. Do not write your own replacement pipeline. It cannot reach the quality this skill is built for.
+
 The approved reference result ("ideal") that defined every default below had these properties. Step 9 checks against them:
 
 | Property | Ideal |
@@ -33,6 +39,11 @@ Before anything else, ask the user for an image or PDF of something they have **
 - Several pages are fine. Analyse the first and cut letters from all of them if they use the same template.
 - Do not hand them a special sheet to copy. Work with what they already wrote.
 - Tell them the document stays in this session/folder and is never uploaded or published.
+- Files do not stay between chats. To use the skill again in a new chat, the user sends the same handwriting document again. You cannot store letter images in memory.
+
+**Joined-up (cursive) handwriting.** The tool finds letters by the small gaps between them. If most words are written in one stroke, there are few single letters:
+- Label whole joined groups as one token, e.g. `North` or `div ide`. The renderer uses these groups for any word that contains them, preferring longer groups, and fills the rest with single letters.
+- If after Step 3 the sample still lacks many lowercase letters, say so honestly and ask for a second page the user wrote in separate letters (print), e.g. other notes. Never pass the result off as their writing if most of it would come from the fallback font.
 
 Then ask for the assignment itself (worksheet, PDF, photo or text) if it is not already there. If the user has no worksheet, do not invent a task: ask for the topic in Step 4.
 

@@ -477,11 +477,16 @@ UMLAUT = {'ä': 'a', 'ö': 'o', 'ü': 'u', 'Ä': 'A', 'Ö': 'O', 'Ü': 'U', 'ë'
 
 def units_for(word, G, FB, M, rnd, used_fallback, D=None, used_derived=None):
     out = []; i = 0
+    maxn = max((len(k) for k in G), default=1)
     while i < len(word):
         done = False
-        for n in (3, 2):
+        # joined groups: always take a group when one of its letters has no single sample
+        # (joined-up writers), otherwise mix in 2-3 letter groups now and then
+        for n in range(min(maxn, len(word) - i), 1, -1):
             s = word[i:i + n]
-            if len(s) == n and s in G and rnd.random() < 0.55:
+            if s not in G: continue
+            needed = any(c not in G for c in s)
+            if needed or (n <= 3 and rnd.random() < 0.55):
                 out.append(rnd.choice(G[s])); i += n; done = True; break
         if done: continue
         ch = word[i]; i += 1
