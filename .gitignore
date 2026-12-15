@@ -12,3 +12,5 @@ labels.json
 cleanup.json
 text.txt
 __pycache__/
+profile/
+*.zip

@@ -19,6 +19,8 @@ If `scripts/hw.py` or `assets/ShadowsIntoLight.ttf` is missing, the skill is ins
 
 **Ideal** (the approved reference page; Step 6 checks against it): the user's own paper (size, line spacing and colour, no added margins) · their measured ink colour · real cut-out letters, several variants each, font only for characters missing from the sample · straight lines on one baseline · tight letters, short but clear word gaps · heading on line 1, one empty line, paragraphs without indent, one empty line between paragraphs · more pages if needed.
 
+**Saved handwriting.** If `$SKILL_DIR/profile/glyphs.pkl` exists, this is the user's personal copy with their letters already cut out: `mkdir -p hw_work && cp "$SKILL_DIR"/profile/* hw_work/`, do not ask for a handwriting page, and skip Step 4 (go from Step 3 straight to Step 5). Only if they send a new page, run Step 4 as usual.
+
 ## Step 1: Handwriting and task (one turn)
 Read the whole assignment if it is there (all pages, materials, word count, criteria). Then, in one turn:
 1. **Ask in text** for a page they **already wrote by hand** (old essay, homework, notes):
@@ -88,5 +90,7 @@ Send the PDF and PNG(s), show the text with its word count, and say:
 - how to import it (Goodnotes: import the PDF, or insert the PNG as an image); you cannot put files into their app;
 - which characters were derived from their strokes and which came from the font, and that another handwritten page with those characters would replace them.
 Never publish, upload or commit the user's sample, `glyphs.pkl` or results unless they explicitly ask.
+
+**Keep the handwriting for all chats** (only when the user asks): memory cannot hold images. Run `hw.py profile /home/user/handwriting-homework-personal.zip` in `hw_work/` and send the ZIP: they upload it in the Claude app (Settings → Capabilities → Skills) instead of the normal skill, and every chat then has their letters. It contains their handwriting: tell them to keep it private.
 
 The reference user rejected: handwriting fonts instead of real letters, blue ink when they write black, self-drawn paper with a red margin, slanted or wavy lines, big gaps between letters and words.

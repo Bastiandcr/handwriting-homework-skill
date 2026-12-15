@@ -9,6 +9,7 @@ Subcommands (run in a work folder, e.g. ./hw_work):
   extract  <labels.json> [--text t.txt] -> glyphs.pkl  (letter samples); with --text: which letters of t.txt still lack samples
   sheet    [--text t.txt] [--key e]     -> sheet.png   (up to 8 samples per letter t.txt uses; --key: all samples of one letter)
   preview  <page.png>                   -> preview.png (small copy of a rendered page for checking)
+  profile  <out.zip>                    -> a personal copy of this skill with the user's letters built in (profile/)
   render   <text.txt> <out_prefix> [--seed N] [--letter-gap a,b] [--word-gap a,b] [--cleanup cleanup.json] [--neat 0..1]
                                         -> out_prefix.png / out_prefix.pdf (one PNG per page, one PDF)
 Requires: numpy, pillow, scipy.
@@ -266,6 +267,29 @@ def sheet(text_path=None, key=None):
             img.paste(im, (x, Y + 13 + max(0, min(rh - 14 - im.height, int(gl['dy'] + 50))))); x += max(im.width, 20) + 8
         d.line([X, Y + rh - 1, X + cw - 10, Y + rh - 1], fill=225)
     img.save('sheet.png'); print('sheet.png written,', len(keys), 'keys')
+
+
+def save_profile(zip_path):
+    """Pack this skill plus the user's cut-out letters into one installable ZIP, so their handwriting
+    is available in every chat without uploading the sample again. Private: never publish it."""
+    import zipfile
+    root = os.path.normpath(os.path.join(HERE, '..'))
+    P = json.load(open('page.json'))
+    img = P.get('image', '')
+    ext = os.path.splitext(img)[1] or '.jpg'
+    P['image'] = 'sample' + ext                       # relative: the profile is copied into hw_work/
+    with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as z:
+        for base, dirs, files in os.walk(root):
+            dirs[:] = [d for d in dirs if d not in ('.git', '__pycache__', 'profile', 'hw_work')]
+            for f in files:
+                if f.startswith('.'): continue
+                full = os.path.join(base, f)
+                z.write(full, os.path.join('handwriting-homework', os.path.relpath(full, root)))
+        z.writestr('handwriting-homework/profile/page.json', json.dumps(P, indent=1))
+        for f in ('glyphs.pkl', 'clusters.pkl', 'cleanup.json', 'labels.json'):
+            if os.path.exists(f): z.write(f, 'handwriting-homework/profile/' + f)
+        if os.path.exists(img): z.write(img, 'handwriting-homework/profile/sample' + ext)
+    print(f'{zip_path} written: the skill with this handwriting built in (profile/). Private - do not publish.')
 
 
 def preview(page):
@@ -751,6 +775,7 @@ if __name__ == '__main__':
     elif cmd == 'extract': extract(a[1], a[a.index('--text') + 1] if '--text' in a else None)
     elif cmd == 'sheet': sheet(a[a.index('--text') + 1] if '--text' in a else None, a[a.index('--key') + 1] if '--key' in a else None)
     elif cmd == 'preview': preview(a[1])
+    elif cmd == 'profile': save_profile(a[1])
     elif cmd == 'render':
         opts = dict(seed=3)
         rest = a[1:]; pos = []
