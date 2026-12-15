@@ -34,7 +34,7 @@ Before anything else, ask the user for an image or PDF of something they have **
 - Do not hand them a special sheet to copy. Work with what they already wrote.
 - Tell them the document stays in this session/folder and is never uploaded or published.
 
-Then ask for the assignment itself (worksheet, PDF, photo or text) if it is not already there.
+Then ask for the assignment itself (worksheet, PDF, photo or text) if it is not already there. If the user has no worksheet, do not invent a task: ask for the topic in Step 4.
 
 ## Step 2: Measure the paper
 ```bash
@@ -109,10 +109,15 @@ Read the whole assignment first: all pages, source texts, word count, vocabulary
 Then ask, using the question tool (AskUserQuestion, at most 4 questions per call), before writing anything.
 
 **Round 1: the task**
-1. Subject and type of task, e.g. comment, essay, analysis, summary, letter, lab report, answers to questions. Confirm what you detected.
-2. Grade / level, e.g. "Year 9", "Grade 12 advanced course", "University".
-3. Length: what the task says, or a choice such as "about 150 / 250 / 400 words".
-4. Language of the answer, if not obvious.
+1. **Topic / exact question.** Always ask this first and never choose it yourself:
+   - With a worksheet: quote the task you found and ask the user to confirm it, or to name the exact sub-task if there are several.
+   - Without a worksheet: ask for the topic and the exact question or title in their own words. Offer "Other" so they can type it. Only give example topics if they explicitly ask for ideas.
+2. Subject and type of task, e.g. comment, essay, analysis, summary, letter, lab report, answers to questions. Confirm what you detected.
+3. Grade / level, e.g. "Year 9", "Grade 12 advanced course", "University".
+4. Length: what the task says, or a choice such as "about 150 / 250 / 400 words".
+5. Language of the answer, if not obvious.
+
+If this is more than 4 questions, split it into two calls. Ask about the topic before anything else, because it decides the other answers.
 
 **Round 2: style**
 1. Vocabulary level: "simple and clear", "normal school level", "advanced", or "use the vocabulary list from the worksheet".
