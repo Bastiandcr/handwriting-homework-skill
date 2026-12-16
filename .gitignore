@@ -19,3 +19,7 @@ profile/
 # README images: a synthetic demo and a real example published on purpose by the repository owner
 !docs/demo.png
 !docs/real-example.png
+
+# local Claude Code and Impeccable settings stay on each machine
+.claude/settings.local.json
+.impeccable/config.local.json
