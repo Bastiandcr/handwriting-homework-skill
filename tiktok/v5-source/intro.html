@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<!-- v5 intro: chat -> printout -> the classroom (POV, before the whole class) -> chalk sentence.
+     render(t) draws the frame at time t (seconds). Palette: board green, chalk white, paper, one yellow, one red. -->
+<style>
+@font-face { font-family: Kalam; src: url(kalam-700.woff2) format('woff2'); font-weight: 700; }
+@font-face { font-family: Caveat; src: url(caveat-600.woff2) format('woff2'); font-weight: 600; }
+@font-face { font-family: IDB; src: url('file:///usr/share/fonts/opentype/inter/InterDisplay-Black.otf'); }
+@font-face { font-family: IDS; src: url('file:///usr/share/fonts/opentype/inter/InterDisplay-SemiBold.otf'); }
+:root { --yel: #F7D94C; --red: #E8413A; --ink: #1B1B18; --chalk: #EEF1EA; --sil: #060a08; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1080px; height: 1920px; overflow: hidden; background: #0a110d; }
+#stage { position: absolute; inset: 0; overflow: hidden; }
+#board { position: absolute; inset: 0; width: 1080px; height: 1920px; }
+.layer { position: absolute; inset: 0; }
+.shot { position: absolute; inset: 0; overflow: hidden; display: none; }
+.cam { position: absolute; inset: 0; transform-origin: 540px 960px; }
+svg { position: absolute; left: 0; top: 0; overflow: visible; }
+
+/* ---------- part 1: chat and printout (as v2) */
+.headline { position: absolute; left: 50px; right: 50px; top: 150px; text-align: center;
+  font-family: IDB, sans-serif; font-size: 80px; line-height: 1.1; color: #fff; letter-spacing: -2px; text-shadow: 0 4px 18px rgba(0,0,0,.35); }
+.hl-box { background: var(--yel); color: var(--ink); padding: 0 14px; border-radius: 12px; text-shadow: none; display: inline-block; line-height: 1.02;
+  box-shadow: 0 8px 30px rgba(247,217,76,.28); }
+#chat { position: absolute; left: 70px; top: 470px; width: 940px; height: 680px; background: #fff;
+  border-radius: 34px; box-shadow: 0 30px 60px rgba(0,0,0,.35); font-family: Inter, sans-serif; color: #1d1d1f; overflow: hidden; }
+#chat .bar { height: 92px; display: flex; align-items: center; gap: 18px; padding: 0 34px; border-bottom: 1px solid #ececec; font-size: 32px; font-weight: 600; }
+#chat .dot { width: 44px; height: 44px; border-radius: 50%; background: #1d1d1f; position: relative; }
+#chat .dot::after { content: ''; position: absolute; inset: 13px; border-radius: 50%; border: 3px solid #fff; }
+#chat .msgs { padding: 34px; }
+#chat .me { margin-left: auto; max-width: 640px; background: #f1f1f1; border-radius: 30px; padding: 22px 28px; font-size: 36px; line-height: 1.32; min-height: 100px; }
+#chat .ai { margin-top: 34px; font-size: 32px; line-height: 1.48; color: #2a2a2a; max-width: 790px; }
+#chat .ai span { opacity: 0; }
+#chat .input { position: absolute; left: 30px; right: 30px; bottom: 26px; height: 74px; border-radius: 37px; background: #f4f4f4; display: flex; align-items: center; padding: 0 30px; font-size: 27px; color: #9a9a9a; }
+#chat .send { position: absolute; right: 12px; top: 12px; width: 50px; height: 50px; border-radius: 50%; background: #1d1d1f; }
+.caret { display: inline-block; width: 3px; height: 1.05em; background: #1d1d1f; vertical-align: -0.15em; margin-left: 2px; }
+
+/* the typed printout (used in part 1 and on the desk) */
+.sheet { position: absolute; left: 0; top: 0; width: 600px; height: 849px; background: #fdfdfb; transform-origin: 50% 50%;
+  box-shadow: 0 26px 50px rgba(0,0,0,.42), 0 3px 6px rgba(0,0,0,.18); padding: 52px 54px; font-family: Carlito, Calibri, sans-serif; color: #1a1a1a; }
+.sheet .meta { display: flex; justify-content: space-between; font-size: 15px; color: #444; margin-bottom: 26px; }
+.sheet h1 { font-size: 22px; font-weight: 700; margin-bottom: 16px; line-height: 1.25; }
+.sheet p { font-size: 15.6px; line-height: 1.5; text-align: justify; hyphens: auto; margin-bottom: 11px; }
+.sheet .foot { position: absolute; bottom: 30px; left: 0; right: 0; text-align: center; font-size: 13px; color: #777; }
+
+/* his exercise book: real handwriting on ruled paper */
+.heft { position: absolute; left: 0; top: 0; width: 800px; height: 330px; background: #fbfbf6; border-radius: 6px; overflow: hidden; transform-origin: 50% 50%;
+  box-shadow: 0 24px 46px rgba(0,0,0,.45), 0 2px 5px rgba(0,0,0,.15);
+  background-image: repeating-linear-gradient(to bottom, transparent 0, transparent 41px, #c9d3df 41px, #c9d3df 43px); background-position: 0 232px; }
+.heft .margin { position: absolute; top: 0; bottom: 0; left: 0; width: 8px; background: #f0f0ea; }
+.heft img { position: absolute; left: 16px; top: 12px; width: 1100px; }
+
+/* ---------- classroom */
+.chalktext { font-family: Kalam, cursive; font-weight: 700; fill: var(--chalk); }
+.stamp { position: absolute; left: 64px; top: 140px; font-family: IDS, sans-serif; font-size: 34px; letter-spacing: 3px; color: var(--chalk); opacity: 0;
+  text-transform: uppercase; }
+.stamp b { font-family: IDB; letter-spacing: 1px; }
+.say { position: absolute; left: 60px; right: 60px; text-align: center; font-family: IDB, sans-serif; font-size: 92px; line-height: 1.04;
+  letter-spacing: -2px; color: #fff; -webkit-text-stroke: 16px #0b0f0d; paint-order: stroke fill; filter: drop-shadow(0 8px 24px rgba(0,0,0,.6)); }
+.say .w { display: inline-block; margin: 0 .2em; opacity: 0; }
+.say .red { color: var(--red); transform-origin: 0% 60%; }
+#vig { position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(ellipse 75% 62% at 50% 48%, rgba(0,0,0,0) 0%, rgba(0,0,0,.25) 60%, rgba(0,0,0,.85) 100%); opacity: 0; }
+#dark { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; }
+#flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+#grain { position: absolute; left: -40px; top: -40px; width: 1160px; height: 2000px; opacity: 0; mix-blend-mode: overlay; pointer-events: none; }
+.blurwrap { position: absolute; inset: 0; }
+
+/* ---------- part 3: chalk sentence (as v2) */
+.chalk { position: absolute; font-family: Kalam, cursive; font-weight: 700; color: var(--chalk); white-space: nowrap;
+  -webkit-mask-image: url(chalkmask.png); -webkit-mask-size: 420px 420px; text-shadow: 0 0 2px rgba(238,241,234,.35); }
+.chalk.yellow { color: var(--yel); text-shadow: 0 0 2px rgba(247,217,76,.35); }
+.smear { position: absolute; opacity: 0; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <img id="board" src="board.png">
+
+  <!-- ===== part 1 ===== -->
+  <div class="layer" id="part1">
+    <div id="chat">
+      <div class="bar"><div class="dot"></div>Chat</div>
+      <div class="msgs"><div class="me" id="prompt"></div><div class="ai" id="answer"></div></div>
+      <div class="input">Nachricht schreiben …<div class="send"></div></div>
+    </div>
+    <div class="sheet" id="sheet1"></div>
+    <div class="headline" id="h1">Die Hausaufgabe<br>macht <span class="hl-box">ChatGPT</span></div>
+  </div>
+
+  <!-- ===== part 2: classroom ===== -->
+  <div class="layer" id="part2">
+    <!-- S1+S2: the room from your seat; the teacher walks up the aisle -->
+    <div class="shot" id="sRoom"><div class="cam" id="camRoom"><svg id="room" width="1080" height="1920" viewBox="0 0 1080 1920"></svg></div></div>
+    <!-- S3: your desk from above; S5: close on the two pages; S7: the grade -->
+    <div class="shot" id="sDesk"><div class="cam" id="camDesk">
+      <svg id="deskBg" width="1080" height="1920" viewBox="0 0 1080 1920"></svg>
+      <div class="heft" id="heftD"><div class="margin"></div><img src="heft_crop.png"></div>
+      <div class="sheet" id="sheetD"></div>
+      <svg id="deskInk" width="1080" height="1920" viewBox="0 0 1080 1920"></svg>
+      <svg id="deskHand" width="1080" height="1920" viewBox="0 0 1080 1920"></svg>
+    </div></div>
+    <!-- S4: her face, from below -->
+    <div class="shot" id="sFace"><div class="cam" id="camFace"><svg id="face" width="1080" height="1920" viewBox="0 0 1080 1920"></svg></div></div>
+    <!-- S6: the whole class turns round -->
+    <div class="shot" id="sClass"><div class="cam" id="camClass"><svg id="klass" width="1080" height="1920" viewBox="0 0 1080 1920"></svg></div></div>
+
+    <div class="stamp" id="stamp">Montag · <b>8:02</b> · Deutsch</div>
+    <div class="say" id="say1" style="top:1380px"><span class="w">Das</span><span class="w">ist</span><span class="w">nicht</span><span class="w">…</span></div>
+    <div class="say" id="say2" style="top:1380px"><span class="w">…deine</span><span class="w red">Handschrift.</span></div>
+    <div id="vig"></div>
+    <canvas id="grain" width="580" height="1000"></canvas>
+    <div id="dark"></div>
+  </div>
+  <div id="flash"></div>
+
+  <!-- ===== part 3: chalk sentence ===== -->
+  <img class="smear" id="smear1" src="smear.png">
+  <div class="layer" id="chalkScene">
+    <div class="chalk" id="c1" style="font-size:128px">Das muss</div>
+    <div class="chalk" id="c1b" style="font-size:128px">jetzt aber</div>
+    <div class="chalk yellow" id="c2" style="font-size:150px">nicht mehr</div>
+    <div class="chalk" id="c3" style="font-size:128px">so sein.</div>
+    <svg class="layer" width="1080" height="1920" viewBox="0 0 1080 1920"><path id="cUnder" fill="none" stroke="#F7D94C" stroke-width="10" stroke-linecap="round" opacity=".9"/></svg>
+  </div>
+  <img class="smear" id="smear2" src="smear.png">
+</div>
+<script>
+'use strict';
+const clamp = (x, a=0, b=1) => Math.min(b, Math.max(a, x));
+const lin = (t, a, b) => clamp((t - a) / (b - a));
+const eOut = x => 1 - Math.pow(1 - clamp(x), 3);
+const eIn = x => Math.pow(clamp(x), 3);
+const eIO = x => { x = clamp(x); return x < .5 ? 4*x*x*x : 1 - Math.pow(-2*x + 2, 3) / 2; };
+const eBack = x => { const c1 = 1.5, c3 = c1 + 1; return 1 + c3*Math.pow(x-1,3) + c1*Math.pow(x-1,2); };
+const mix = (a, b, k) => a + (b - a) * k;
+const $ = id => document.getElementById(id);
+const NS = 'http://www.w3.org/2000/svg';
+const YEL = '#F7D94C', RED = '#E8413A', CHALK = '#EEF1EA', SIL = '#060a08';
+let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+function svgEl(parent, tag, attrs = {}, html) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (html != null) e.innerHTML = html; parent.appendChild(e); return e; }
+function setDraw(el, k) { const L = el.getTotalLength(); el.style.strokeDasharray = L; el.style.strokeDashoffset = L * (1 - k); el.style.visibility = k > 0 ? 'visible' : 'hidden'; }
+function reveal(el, k) { el.style.clipPath = `inset(-30px ${(100 - k*100).toFixed(2)}% -30px -10px)`; el.style.visibility = k > 0 ? 'visible' : 'hidden'; }
+function place(el, cx, cy, s, rot, op=1) { el.style.transform = `translate(${cx - el.offsetWidth/2}px, ${cy - el.offsetHeight/2}px) rotate(${rot}deg) scale(${s})`; el.style.opacity = op; }
+function pop(el, t, t0, dur=0.28, t1=99, out=0.22) {
+  const kin = eBack(lin(t, t0, t0 + dur)), kout = eIO(lin(t, t1, t1 + out));
+  el.style.opacity = lin(t, t0, t0 + dur*0.6) * (1 - kout);
+  el.style.transform = `translateY(${(1-kin)*26 - kout*30}px) scale(${0.92 + 0.08*kin})`;
+}
+function handEllipse(cx, cy, rx, ry, turns, a0) {
+  const pts = []; const n = 90; const ph1 = rnd()*6, ph2 = rnd()*6;
+  for (let i = 0; i <= n; i++) { const u = i / n, a = a0 + u * turns * Math.PI * 2;
+    const j = 1 + 0.035*Math.sin(a*2 + ph1) + 0.02*Math.sin(a*3 + ph2) + 0.05*u; pts.push([cx + Math.cos(a)*rx*j, cy + Math.sin(a)*ry*j]); }
+  return 'M' + pts.map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' L');
+}
+function wobbleLine(x0, y0, x1, y1, amp) {
+  const pts = []; const n = 24; const ph = rnd()*6;
+  for (let i = 0; i <= n; i++) { const u = i/n; pts.push([mix(x0,x1,u), mix(y0,y1,u) + amp*Math.sin(u*5 + ph)]); }
+  return 'M' + pts.map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' L');
+}
+// decaying camera shake: [dx, dy, rot]
+function shake(t, t0, amp, dur=0.45) {
+  const d = t - t0; if (d < 0 || d > dur) return [0, 0, 0];
+  const k = Math.pow(1 - d / dur, 2) * amp;
+  return [k * Math.sin(d * 83), k * 0.8 * Math.sin(d * 71 + 1.3), k * 0.03 * Math.sin(d * 59 + 2)];
+}
+// slow hand-held drift
+const drift = (t, a = 1) => [a * (5*Math.sin(t*0.9) + 2.5*Math.sin(t*2.1+1)), a * (4*Math.sin(t*0.7+2) + 2*Math.sin(t*1.7)), a * 0.25*Math.sin(t*0.5)];
+function cam(el, x, y, s, r) { el.style.transform = `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px) rotate(${r.toFixed(3)}deg) scale(${s.toFixed(4)})`; }
+
+// ---------------------------------------------------------------- the typed printout
+const SHEET_HTML = `<div class="meta"><span>Deutsch · Hausaufgabe</span><span>Klasse 9b</span></div>
+<h1>Erörterung: Ist Richter Adam eine komische Figur?</h1>
+<p>In Heinrich von Kleists Lustspiel „Der zerbrochne Krug“ steht Dorfrichter Adam im Mittelpunkt der Handlung. Im Folgenden wird erörtert, ob Adam in erster Linie als komische Figur zu verstehen ist oder ob seine Darstellung darüber hinausgeht.</p>
+<p>Für die Einordnung als komische Figur spricht zunächst sein ungeschicktes Verhalten. Adam verstrickt sich zunehmend in Widersprüche, erfindet immer neue Ausreden und versucht vergeblich, die Wahrheit zu verschleiern. Gerade dadurch entstehen zahlreiche komische Situationen.</p>
+<p>Andererseits zeigt Adam auch bedenkliche Charakterzüge. Er missbraucht sein Amt als Richter, um seine eigene Schuld zu vertuschen, und setzt dabei andere Figuren unter Druck. Damit wird deutlich, dass Kleist nicht nur unterhalten, sondern auch Machtmissbrauch kritisieren möchte.</p>
+<p>Zusammenfassend lässt sich festhalten, dass Adam zwar viele komische Züge aufweist, seine Figur jedoch deutlich vielschichtiger ist. Gerade die Verbindung von Komik und Ernst macht ihn zu einer der spannendsten Figuren des Stücks.</p>
+<div class="foot">1</div>`;
+$('sheet1').innerHTML = SHEET_HTML; $('sheetD').innerHTML = SHEET_HTML;
+
+// ---------------------------------------------------------------- part 1 data
+const PROMPT = 'Schreib mir eine Erörterung über Richter Adam. Eine Seite, bitte.';
+const ANSWER = 'Gerne! Hier ist deine Erörterung: „Ist Richter Adam eine komische Figur?“ In Heinrich von Kleists Lustspiel steht Dorfrichter Adam im Mittelpunkt …';
+$('answer').innerHTML = ANSWER.split(' ').map(w => `<span>${w} </span>`).join('');
+const answerSpans = [...document.querySelectorAll('#answer span')];
+
+// ================================================================ silhouettes
+// a pupil seen from behind (or from the front with eyes), origin: middle of the shoulder line, ~ 330 px tall at s = 1
+const HAIR = [
+  // short
+  '<ellipse cx="0" cy="-212" rx="74" ry="80"/><path d="M-70,-200 C-76,-160 -66,-140 -54,-128 L54,-128 C66,-140 76,-160 70,-200 Z"/>',
+  // ponytail
+  '<ellipse cx="0" cy="-210" rx="71" ry="80"/><ellipse cx="6" cy="-128" rx="24" ry="62" transform="rotate(8 6 -128)"/>',
+  // bun
+  '<ellipse cx="0" cy="-210" rx="70" ry="80"/><circle cx="0" cy="-292" r="34"/>',
+  // curls
+  '<circle cx="-46" cy="-240" r="40"/><circle cx="0" cy="-266" r="44"/><circle cx="46" cy="-240" r="40"/><circle cx="-58" cy="-196" r="36"/><circle cx="58" cy="-196" r="36"/><circle cx="0" cy="-210" r="62"/>',
+  // long
+  '<ellipse cx="0" cy="-214" rx="74" ry="82"/><path d="M-74,-214 C-84,-150 -96,-110 -104,-66 L104,-66 C96,-110 84,-150 74,-214 Z"/>',
+  // cap backwards
+  '<ellipse cx="0" cy="-206" rx="70" ry="80"/><path d="M-76,-226 C-70,-300 70,-300 76,-226 Z"/><rect x="-40" y="-236" width="80" height="22" rx="8"/>',
+];
+function pupil(parent, x, y, s, hair, front=false, mouthHand=false) {
+  const g = svgEl(parent, 'g', { transform: `translate(${x} ${y}) scale(${s})` });
+  const body = svgEl(g, 'g', { fill: SIL });
+  svgEl(body, 'path', { d: 'M-168,60 C-166,-30 -126,-90 -52,-104 L52,-104 C126,-90 166,-30 168,60 Z' });
+  svgEl(body, 'rect', { x: -30, y: -150, width: 60, height: 60 });
+  svgEl(body, 'ellipse', { cx: 0, cy: -200, rx: 64, ry: 78 });
+  const hairG = svgEl(body, 'g', {}, HAIR[hair % HAIR.length]);
+  const o = { g, body, hairG, eyes: null, hand: null };
+  if (front) {
+    o.eyes = svgEl(g, 'g', {});
+    for (const ex of [-26, 26]) svgEl(o.eyes, 'ellipse', { cx: ex, cy: -196, rx: 16, ry: 10.5, fill: CHALK });
+    o.pup = svgEl(g, 'g', { fill: SIL });
+    for (const ex of [-26, 26]) svgEl(o.pup, 'circle', { cx: ex, cy: -195, r: 6.5 });
+    if (mouthHand) o.hand = svgEl(g, 'path', { fill: '#0d1411', d: 'M-30,-150 C-40,-176 -10,-182 10,-176 C34,-170 40,-150 26,-136 C10,-122 -22,-128 -30,-150 Z M-12,-140 L-40,-70 L-10,-70 Z' });
+  }
+  return o;
+}
+// the teacher, full figure from the front, origin at her feet, ~ 690 px tall at s = 1
+function teacher(parent) {
+  const g = svgEl(parent, 'g', {});
+  const legs = svgEl(g, 'g', { fill: SIL });
+  const legL = svgEl(legs, 'path', { d: 'M-40,-220 L-14,-220 L-18,-6 L-6,0 L-44,0 L-40,-10 Z' });
+  const legR = svgEl(legs, 'path', { d: 'M14,-220 L40,-220 L40,-10 L44,0 L6,0 L18,-6 Z' });
+  const body = svgEl(g, 'g', { fill: SIL });
+  svgEl(body, 'path', { d: 'M-74,-345 L74,-345 L96,-196 L-96,-196 Z' });                               // skirt
+  svgEl(body, 'path', { d: 'M-100,-560 C-118,-500 -104,-410 -80,-338 L80,-338 C104,-410 118,-500 100,-560 C64,-588 -64,-588 -100,-560 Z' }); // blazer
+  svgEl(body, 'path', { d: 'M-100,-552 C-132,-500 -128,-440 -96,-410 L-30,-440 L-40,-470 L-86,-470 C-92,-500 -88,-530 -80,-548 Z' }); // arm holding papers
+  svgEl(body, 'path', { d: 'M100,-552 C130,-500 132,-420 122,-330 L100,-330 C102,-420 96,-480 84,-540 Z' }); // arm down
+  svgEl(body, 'rect', { x: -17, y: -622, width: 34, height: 50 });
+  svgEl(body, 'ellipse', { cx: 0, cy: -660, rx: 48, ry: 58 });
+  svgEl(body, 'ellipse', { cx: 0, cy: -682, rx: 53, ry: 46 });
+  svgEl(body, 'circle', { cx: 0, cy: -738, r: 30 });
+  // her papers (lit)
+  const papers = svgEl(g, 'g', { transform: 'rotate(-8 -60 -470)' });
+  svgEl(papers, 'rect', { x: -112, y: -520, width: 104, height: 140, fill: '#e9e6da' });
+  svgEl(papers, 'rect', { x: -106, y: -514, width: 104, height: 140, fill: '#f6f4ec' });
+  for (let i = 0; i < 9; i++) svgEl(papers, 'rect', { x: -96, y: -500 + i * 12, width: i === 0 ? 50 : 82, height: 3, fill: '#9a978c' });
+  svgEl(body, 'path', { d: 'M-40,-470 C-30,-462 -26,-446 -36,-440 L-74,-440 L-74,-470 Z' }); // fingers over papers
+  // glasses: they catch the light
+  const glasses = svgEl(g, 'g', {});
+  for (const ex of [-21, 21]) svgEl(glasses, 'rect', { x: ex - 16, y: -668, width: 32, height: 19, rx: 6, fill: CHALK, opacity: .92 });
+  svgEl(glasses, 'rect', { x: -6, y: -662, width: 12, height: 3, fill: CHALK, opacity: .8 });
+  return { g, legL, legR, glasses, papers };
+}
+
+// ================================================================ S1/S2: the room
+(function buildRoom() {
+  const s = $('room');
+  const defs = svgEl(s, 'defs', {}, `
+    <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d1712"/><stop offset=".55" stop-color="#101c16"/><stop offset="1" stop-color="#070c0a"/></linearGradient>
+    <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b120e"/><stop offset="1" stop-color="#030504"/></linearGradient>
+    <radialGradient id="boardLight" cx=".5" cy=".45" r=".6"><stop offset="0" stop-color="#fff" stop-opacity=".16"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    <linearGradient id="shaft" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".10"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    <filter id="rim" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="-3" stdDeviation="1.6" flood-color="#EEF1EA" flood-opacity=".45"/></filter>
+    <filter id="soft"><feGaussianBlur stdDeviation="10"/></filter>`);
+  svgEl(s, 'rect', { x: -400, y: -400, width: 1880, height: 2720, fill: 'url(#wall)' });
+  svgEl(s, 'path', { d: 'M-400,1180 L1480,1180 L1480,2320 L-400,2320 Z', fill: 'url(#floor)' });
+  // the blackboard, with today's task in chalk
+  svgEl(s, 'rect', { x: 70, y: 330, width: 940, height: 560, rx: 6, fill: '#2b2723' });
+  svgEl(s, 'image', { href: 'board.png', x: 86, y: 346, width: 908, height: 528, preserveAspectRatio: 'xMidYMid slice' });
+  svgEl(s, 'rect', { x: 86, y: 346, width: 908, height: 528, fill: 'url(#boardLight)' });
+  svgEl(s, 'rect', { x: 60, y: 884, width: 960, height: 16, rx: 4, fill: '#25211d' });
+  svgEl(s, 'text', { x: 150, y: 470, class: 'chalktext', 'font-size': 62, opacity: .9, transform: 'rotate(-1.5 150 470)' }, 'Erörterung');
+  svgEl(s, 'text', { x: 150, y: 560, class: 'chalktext', 'font-size': 44, opacity: .75, transform: 'rotate(-1.5 150 560)' }, 'Ist Richter Adam eine komische Figur?');
+  svgEl(s, 'text', { x: 560, y: 700, class: 'chalktext', 'font-size': 54, opacity: .85, transform: 'rotate(-3 560 700)' }, 'Abgabe: heute!');
+  svgEl(s, 'path', { d: 'M560,722 C680,714 800,712 910,706', stroke: CHALK, 'stroke-width': 6, fill: 'none', opacity: .7, 'stroke-linecap': 'round' });
+  // clock
+  const clk = svgEl(s, 'g', { transform: 'translate(930 214)' });
+  svgEl(clk, 'circle', { r: 64, fill: '#1d211e' }); svgEl(clk, 'circle', { r: 56, fill: '#e9e6da' });
+  for (let i = 0; i < 12; i++) svgEl(clk, 'rect', { x: -2, y: -52, width: 4, height: i % 3 ? 7 : 12, fill: '#222', transform: `rotate(${i * 30})` });
+  svgEl(clk, 'rect', { x: -3, y: -30, width: 6, height: 34, fill: '#111', transform: 'rotate(1)' });
+  svgEl(clk, 'rect', { x: -2.5, y: -46, width: 5, height: 50, fill: '#111', transform: 'rotate(12)' });
+  window.roomSecond = svgEl(clk, 'rect', { x: -1.2, y: -48, width: 2.4, height: 58, fill: RED });
+  svgEl(clk, 'circle', { r: 5, fill: '#111' });
+  // window light from the left
+  svgEl(s, 'path', { d: 'M-60,300 L160,240 L760,1500 L260,1640 Z', fill: 'url(#shaft)', filter: 'url(#soft)' });
+  // teacher's desk (far, in front of the board)
+  svgEl(s, 'path', { d: 'M110,1010 L470,1010 L470,1152 L110,1152 Z', fill: '#080d0a' });
+  svgEl(s, 'path', { d: 'M100,1000 L480,1000 L480,1016 L100,1016 Z', fill: '#121a16' });
+  // the class, three rows, from behind
+  const rows = svgEl(s, 'g', { filter: 'url(#rim)' });
+  window.classBack = [];
+  const R = [[1230, .52, [150, 300, 780, 930], 0], [1470, .82, [90, 318, 762, 990], 1], [1790, 1.25, [-40, 1120], 2]];
+  for (const [y, sc, xs, ri] of R) {
+    // desks of the row
+    svgEl(rows, 'path', { d: `M${-200},${y + 40*sc} L1280,${y + 40*sc} L1280,${y + 120*sc} L-200,${y + 120*sc} Z`, fill: '#050806' });
+    xs.forEach((x, i) => {
+      const hair = (i * 2 + ri * 3) % HAIR.length;
+      window.classBack.push({ p: pupil(rows, x, y, sc, hair), x, y, s: sc, row: ri });
+    });
+  }
+  // the teacher (drawn after row 0, before rows 1 and 2 would be wrong for depth: she walks down the aisle in front of everyone,
+  // so she goes on top; the nearest row's pupils sit at the far edges and never overlap her)
+  window.T = teacher(svgEl(s, 'g', { filter: 'url(#rim)' }));
+  // your own desk at the bottom, with your exercise book
+  const my = svgEl(s, 'g', {});
+  svgEl(my, 'path', { d: 'M-200,1760 L1280,1760 L1280,2320 L-200,2320 Z', fill: '#0c110e' });
+  svgEl(my, 'path', { d: 'M-200,1760 L1280,1760 L1280,1772 L-200,1772 Z', fill: '#1a231e' });
+  svgEl(my, 'image', { href: 'heft_crop.png', x: 150, y: 1800, width: 640, height: 129, transform: 'rotate(-4 470 1860)', opacity: .55 });
+  svgEl(my, 'rect', { x: 690, y: 1830, width: 240, height: 14, rx: 7, fill: '#1c1c1a', transform: 'rotate(-18 810 1837)' });
+})();
+
+// ================================================================ S3/S5/S7: the desk from above
+(function buildDesk() {
+  const s = $('deskBg');
+  svgEl(s, 'defs', {}, `
+    <radialGradient id="lamp" cx=".45" cy=".45" r=".75"><stop offset="0" stop-color="#1f2a24"/><stop offset=".7" stop-color="#0f1612"/><stop offset="1" stop-color="#060907"/></radialGradient>
+    <pattern id="grainDesk" width="6" height="6" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="transparent"/><rect width="6" height="1" y="2" fill="#000" opacity=".18"/></pattern>`);
+  svgEl(s, 'rect', { x: -500, y: -500, width: 2080, height: 2920, fill: 'url(#lamp)' });
+  svgEl(s, 'rect', { x: -500, y: -500, width: 2080, height: 2920, fill: 'url(#grainDesk)', transform: 'rotate(-12 540 960)' });
+  // pencil on the desk
+  svgEl(s, 'rect', { x: 760, y: 1640, width: 300, height: 18, rx: 9, fill: '#2a2a26', transform: 'rotate(28 900 1650)' });
+  // her red marks on the printout
+  const ink = $('deskInk');
+  window.dCircle = svgEl(ink, 'path', { fill: 'none', stroke: RED, 'stroke-width': 9, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: .95 });
+  window.dSix = svgEl(ink, 'path', { fill: 'none', stroke: RED, 'stroke-width': 30, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+  window.dSixU1 = svgEl(ink, 'path', { fill: 'none', stroke: RED, 'stroke-width': 12, 'stroke-linecap': 'round' });
+  window.dSixU2 = svgEl(ink, 'path', { fill: 'none', stroke: RED, 'stroke-width': 9, 'stroke-linecap': 'round' });
+  window.dWord = svgEl(ink, 'text', { 'font-family': 'Caveat', 'font-weight': 600, 'font-size': 118, fill: RED });
+  window.dWord.textContent = 'Ungenügend.';
+  // her hand with the red pen (silhouette sleeve + hand), pen tip at the origin
+  const h = $('deskHand');
+  const hand = window.dHand = svgEl(h, 'g', {});
+  const cap = (g, x0, y0, len, w, ang, fill) => svgEl(g, 'rect', { x: x0, y: y0 - w / 2, width: len, height: w, rx: w / 2, fill, transform: `rotate(${ang} ${x0} ${y0})` });
+  // sleeve first, then the pen, then the fingers around it
+  svgEl(hand, 'path', { d: 'M230,-150 L900,-520 L1060,-200 L330,40 Z', fill: '#080b09' });
+  svgEl(hand, 'path', { d: 'M222,-156 L262,-176 L352,34 L318,48 Z', fill: '#e9e6da', opacity: .85 });          // blouse cuff
+  svgEl(hand, 'path', { d: 'M0,0 L30,-16 L250,-128 L262,-104 L40,8 Z', fill: RED });                          // pen
+  svgEl(hand, 'path', { d: 'M0,0 L30,-16 L40,8 Z', fill: '#d8d4c8' });                                          // tip
+  svgEl(hand, 'ellipse', { cx: 190, cy: -60, rx: 92, ry: 70, fill: '#0b0f0d', transform: 'rotate(-28 190 -60)' }); // back of the hand
+  cap(hand, 70, -14, 130, 36, -24, '#0b0f0d');                                                                // index finger along the pen
+  cap(hand, 96, 18, 110, 38, -4, '#0b0f0d');                                                                   // middle finger, curled under
+  cap(hand, 120, -78, 96, 40, -58, '#0b0f0d');                                                                 // thumb
+  // a flat hand that slaps the printout down
+  const slap = window.dSlap = svgEl(h, 'g', {});
+  svgEl(slap, 'path', { d: 'M60,-70 L760,-300 L860,160 L80,90 Z', fill: '#080b09' });                         // sleeve, going off to the right
+  svgEl(slap, 'path', { d: 'M52,-78 L96,-92 L120,96 L74,98 Z', fill: '#e9e6da', opacity: .85 });                // cuff
+  svgEl(slap, 'ellipse', { cx: 0, cy: 0, rx: 118, ry: 100, fill: '#0b0f0d' });                                   // palm, flat on the paper
+  [[-150, -42, 168, 50], [-176, -12, 182, 52], [-200, 22, 170, 50], [-214, 56, 140, 46]].forEach(([ang, y, len, w]) => cap(slap, -40, y, len, w, ang, '#0b0f0d'));
+  cap(slap, 10, -80, 120, 54, -118, '#0b0f0d');                                                                 // thumb
+})();
+
+// ================================================================ S4: her face, from below, against the ceiling light
+(function buildFace() {
+  const s = $('face');
+  svgEl(s, 'defs', {}, `
+    <linearGradient id="ceil" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16211b"/><stop offset="1" stop-color="#0b120e"/></linearGradient>
+    <radialGradient id="tubeGlow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".4" stop-color="#EEF1EA" stop-opacity=".18"/><stop offset="1" stop-color="#EEF1EA" stop-opacity="0"/></radialGradient>
+    <linearGradient id="lens" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".95"/><stop offset=".55" stop-color="#EEF1EA" stop-opacity=".55"/><stop offset="1" stop-color="#EEF1EA" stop-opacity=".18"/></linearGradient>
+    <filter id="rimBig" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="-6" stdDeviation="5" flood-color="#ffffff" flood-opacity=".55"/></filter>
+    <filter id="blur6"><feGaussianBlur stdDeviation="6"/></filter>`);
+  svgEl(s, 'rect', { x: -400, y: -400, width: 1880, height: 2720, fill: 'url(#ceil)' });
+  // ceiling panels in perspective
+  for (let i = 0; i < 7; i++) svgEl(s, 'path', { d: `M${-300 + i * 300},-100 L${540 + (i - 3) * 90},980`, stroke: '#1d2a23', 'stroke-width': 4 });
+  svgEl(s, 'ellipse', { cx: 560, cy: 360, rx: 700, ry: 330, fill: 'url(#tubeGlow)' });
+  svgEl(s, 'rect', { x: 150, y: 340, width: 800, height: 44, rx: 18, fill: '#fbfbf7', transform: 'rotate(-4 550 362)' });
+  svgEl(s, 'rect', { x: 150, y: 340, width: 800, height: 44, rx: 18, fill: '#fff', filter: 'url(#blur6)', transform: 'rotate(-4 550 362)' });
+  // her: shoulders, neck, head, hair bun; seen from below, leaning in
+  const her = window.F = svgEl(s, 'g', { filter: 'url(#rimBig)' });
+  const b = svgEl(her, 'g', { fill: SIL });
+  svgEl(b, 'path', { d: 'M-200,2200 C-160,1700 40,1520 300,1470 L800,1470 C1060,1520 1260,1700 1300,2200 Z' });     // shoulders / blazer
+  svgEl(b, 'path', { d: 'M400,1520 L700,1520 L680,1280 L420,1280 Z' });                                             // neck
+  svgEl(b, 'ellipse', { cx: 552, cy: 1010, rx: 300, ry: 368 });                                                      // head
+  svgEl(b, 'ellipse', { cx: 552, cy: 900, rx: 322, ry: 300 });                                                       // hair
+  svgEl(b, 'circle', { cx: 560, cy: 560, r: 150 });                                                                  // bun
+  svgEl(b, 'path', { d: 'M250,980 C230,1080 246,1180 280,1240 L300,1000 Z M854,980 C874,1080 858,1180 824,1240 L804,1000 Z' }); // loose strands
+  // lapels catching a little light
+  svgEl(her, 'path', { d: 'M420,1520 L330,1900 M680,1520 L770,1900', stroke: '#1d2722', 'stroke-width': 10, fill: 'none' });
+  // glasses
+  const gl = window.FG = svgEl(s, 'g', {});
+  svgEl(gl, 'rect', { x: 330, y: 960, width: 200, height: 128, rx: 34, fill: 'url(#lens)', stroke: CHALK, 'stroke-width': 7, 'stroke-opacity': .7 });
+  svgEl(gl, 'rect', { x: 576, y: 960, width: 200, height: 128, rx: 34, fill: 'url(#lens)', stroke: CHALK, 'stroke-width': 7, 'stroke-opacity': .7 });
+  svgEl(gl, 'path', { d: 'M530,1000 C545,986 561,986 576,1000', stroke: CHALK, 'stroke-width': 7, fill: 'none', 'stroke-opacity': .7 });
+  // the glint that runs across the lenses
+  window.FGlint = svgEl(s, 'g', { opacity: 0 });
+  svgEl(window.FGlint, 'path', { d: 'M0,-60 L10,-10 L60,0 L10,10 L0,60 L-10,10 L-60,0 L-10,-10 Z', fill: YEL });
+  svgEl(window.FGlint, 'circle', { r: 14, fill: '#fff' });
+  // mouth (a thin line that moves with her words)
+  window.FMouth = svgEl(s, 'ellipse', { cx: 556, cy: 1262, rx: 70, ry: 3, fill: '#000' });
+})();
+
+// ================================================================ S6: everybody turns round
+(function buildClass() {
+  const s = $('klass');
+  svgEl(s, 'defs', {}, `
+    <linearGradient id="wall2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0f1a15"/><stop offset="1" stop-color="#050806"/></linearGradient>
+    <radialGradient id="glowK"><stop offset="0" stop-color="#EEF1EA" stop-opacity=".10"/><stop offset="1" stop-color="#EEF1EA" stop-opacity="0"/></radialGradient>
+    <filter id="rim2" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="-3" stdDeviation="2" flood-color="#EEF1EA" flood-opacity=".4"/></filter>`);
+  svgEl(s, 'rect', { x: -900, y: -400, width: 2880, height: 2720, fill: 'url(#wall2)' });
+  // the board behind them (a strip of it)
+  svgEl(s, 'image', { href: 'board.png', x: -700, y: 380, width: 2480, height: 560, preserveAspectRatio: 'xMidYMid slice', opacity: .9 });
+  svgEl(s, 'ellipse', { cx: 540, cy: 760, rx: 900, ry: 420, fill: 'url(#glowK)' });
+  const g = svgEl(s, 'g', { filter: 'url(#rim2)' });
+  window.classFront = [];
+  const rows = [[1080, .9, [-560, -300, -40, 220, 480, 740, 1000, 1260, 1520], 0], [1460, 1.35, [-620, -240, 140, 520, 900, 1280, 1660], 1]];
+  for (const [y, sc, xs, ri] of rows) {
+    svgEl(g, 'path', { d: `M-1000,${y + 50*sc} L2100,${y + 50*sc} L2100,${y + 160*sc} L-1000,${y + 160*sc} Z`, fill: '#0c130f' });
+    svgEl(g, 'rect', { x: -1000, y: y + 50*sc, width: 3100, height: 5, fill: '#2a3630' });
+    xs.forEach((x, i) => window.classFront.push({ p: pupil(g, x, y, sc, (i * 5 + ri) % HAIR.length, true, (i + ri) % 3 === 1), i, ri, x }));
+  }
+  // you: your own hands on the desk in front, very close
+  svgEl(s, 'path', { d: 'M-900,1840 L1980,1840 L1980,2320 L-900,2320 Z', fill: '#090d0b' });
+})();
+
+// grain (classroom only)
+(function () { const c = $('grain'), x = c.getContext('2d'), d = x.createImageData(580, 1000); let s = 7;
+  for (let i = 0; i < d.data.length; i += 4) { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; const v = ((s >>> 0) % 256); d.data[i] = d.data[i+1] = d.data[i+2] = v; d.data[i+3] = 255; }
+  x.putImageData(d, 0, 0); c.style.width = '1160px'; c.style.height = '2000px'; })();
+
+// fixed geometry for the desk marks and the chalk part
+$('cUnder').setAttribute('d', wobbleLine(215, 962, 875, 942, 5));
+
+// ================================================================ timing (seconds, intro-local)
+const T0 = 3.30;                   // classroom starts
+const SH = { room: [3.30, 7.42], desk: [7.42, 8.55], face: [8.55, 9.98], ecu: [9.98, 10.98], klass: [10.98, 12.10], grade: [12.10, 13.98] };
+const STEPS = [5.30, 5.80, 6.27, 6.70, 7.10];       // her heels
+const CHALK_SHIFT = 6.88;          // the chalk part runs on v2's clock + 6.88 s
+const SAY = { a: [8.75, 9.80], b: [10.08, 10.95] };
+
+function showShot(id, on) { $(id).style.display = on ? 'block' : 'none'; }
+
+window.render = function (t) {
+  // ---------------- part 1 (v2 timing), leaves with a fast push up and blur
+  const p1 = $('part1');
+  const out1 = eIn(lin(t, 3.18, 3.42));
+  p1.style.display = t < 3.45 ? 'block' : 'none';
+  p1.style.transform = `translateY(${-out1 * 900}px)`; p1.style.filter = out1 > 0 ? `blur(${(out1 * 26).toFixed(1)}px)` : 'none';
+  pop($('h1'), t, -0.30, 0.30, 3.05, 0.20);
+  const chat = $('chat');
+  const cin = eOut(lin(t, -0.30, 0.15));
+  chat.style.opacity = cin * (1 - 0.25*lin(t, 1.5, 2.0));
+  chat.style.transform = `translateY(${(1-cin)*70}px) scale(${1 - 0.04*eIO(lin(t,1.5,2.1))})`;
+  const nP = Math.round(PROMPT.length * lin(t, 0.10, 1.05));
+  $('prompt').innerHTML = PROMPT.slice(0, nP) + (t < 1.2 ? '<span class="caret"></span>' : '');
+  const kA = lin(t, 1.15, 1.75); answerSpans.forEach((s, i) => s.style.opacity = (i / answerSpans.length) < kA ? 1 : 0);
+  const sheet = $('sheet1'); const kDrop = lin(t, 1.40, 2.05);
+  sheet.style.visibility = t >= 1.40 ? 'visible' : 'hidden';
+  place(sheet, 540, mix(-700, 820, eBack(kDrop)), 1.07 + 0.05 * eIO(lin(t, 2.1, 3.3)), mix(-11, -2.5, eOut(kDrop)) + 0.4*Math.sin(t*1.3));
+  $('board').style.opacity = t < 3.45 || t >= 13.9 ? 1 : 0;
+
+  // ---------------- part 2: classroom
+  const p2 = $('part2'); const inClass = t >= 3.20 && t < 14.05;
+  p2.style.display = inClass ? 'block' : 'none';
+  const in2 = eOut(lin(t, 3.20, 3.50));
+  p2.style.transform = `translateY(${(1 - in2) * 700}px)`; p2.style.filter = in2 < 1 ? `blur(${((1 - in2) * 26).toFixed(1)}px)` : 'none';
+  const on = (k) => t >= SH[k][0] && t < SH[k][1];
+  showShot('sRoom', t < SH.room[1]); showShot('sDesk', on('desk') || on('ecu') || on('grade')); showShot('sFace', on('face')); showShot('sClass', on('klass'));
+  $('grain').style.opacity = inClass ? .09 : 0;
+  { const fr = Math.round(t * 30); $('grain').style.transform = `translate(${(fr*37)%40-20}px,${(fr*53)%40-20}px)`; }
+  // the room darkens as she comes closer
+  $('vig').style.opacity = clamp(0.55 + 0.45 * lin(t, 5.2, 7.4) + (on('grade') ? 0.0 : 0));
+  // time stamp
+  const st = $('stamp'); st.style.opacity = lin(t, 3.55, 3.85) * (1 - lin(t, 5.0, 5.3));
+  st.style.transform = `translateY(${(1 - eOut(lin(t, 3.55, 3.9))) * 14}px)`;
+
+  // -- S1/S2: room
+  if (t < SH.room[1]) {
+    const lt = t - T0;
+    // camera: slow push, then a slow creep while she walks
+    const push = 1.0 + 0.03 * eIO(lin(t, 3.3, 5.2)) + 0.07 * eIO(lin(t, 5.2, 7.42));
+    const [dx, dy, dr] = drift(t, 0.8);
+    const [sx, sy, sr] = shake(t, 3.30, 18, 0.35);
+    cam($('camRoom'), dx + sx, dy + sy - 40 * eIO(lin(t, 5.2, 7.42)), push, dr + sr);
+    // clock: second hand jumps every second
+    const sec = 12 + Math.floor((t - 3.3) * 1);
+    window.roomSecond.setAttribute('transform', `rotate(${sec * 6 + 6 * eOut(clamp(((t - 3.3) % 1) / 0.08))})`);
+    // the teacher: at the board, looks at the printout, looks up, walks down the aisle
+    const walk = lin(t, 5.20, 7.42);
+    // position along the aisle: steps give a pulsing advance
+    let adv = 0; for (const s of STEPS) adv += 0.2 * eIO(lin(t, s - 0.22, s + 0.10));
+    adv = clamp(adv + 0.12 * lin(t, 7.10, 7.42));
+    const depth = Math.pow(adv, 1.35);
+    const scale = mix(0.80, 3.4, depth);
+    const footY = mix(1190, 2780, depth);
+    const footX = mix(640, 540, eIO(adv)) + 10 * Math.sin(t * 6.3) * walk;
+    const bob = walk > 0 && walk < 1 ? -10 * Math.abs(Math.sin((t - 5.05) * Math.PI / 0.47)) * scale : 0;
+    T.g.setAttribute('transform', `translate(${footX.toFixed(1)} ${(footY + bob).toFixed(1)}) scale(${scale.toFixed(3)})`);
+    const swing = walk > 0 && walk < 1 ? Math.sin((t - 5.05) * Math.PI / 0.47) * 11 : 0;
+    T.legL.setAttribute('transform', `rotate(${swing} -27 -220)`); T.legR.setAttribute('transform', `rotate(${-swing} 27 -220)`);
+    // before walking she lifts the printout to her face, then lowers it and looks up
+    const look = eIO(lin(t, 3.6, 4.1)) * (1 - eIO(lin(t, 4.55, 4.9)));
+    T.papers.setAttribute('transform', `rotate(-8 -60 -470) translate(${(30 * look).toFixed(1)} ${(-120 * look).toFixed(1)})`);
+    // glasses flash when she looks up (and at every step a little)
+    const gf = 0.5 + 0.5 * Math.exp(-Math.pow((t - 4.95) / 0.08, 2)) + 0.25 * lin(t, 6.5, 7.4);
+    T.glasses.setAttribute('opacity', (0.55 + 0.45 * clamp(gf)).toFixed(2));
+    // pupils: heads turn as she passes
+    for (const c of window.classBack) {
+      const myDepth = c.row === 0 ? 0.25 : c.row === 1 ? 0.55 : 0.9;
+      const passed = clamp((depth - myDepth + 0.15) / 0.25);
+      const side = c.x < 540 ? 1 : -1;
+      const turn = c.row < 2 ? side * 12 * eIO(passed) : 0;
+      c.p.hairG.setAttribute('transform', `translate(${(turn * 1.2).toFixed(1)} 0)`);
+      c.p.g.setAttribute('transform', `translate(${c.x + turn * 0.6 * c.s} ${c.y}) rotate(${(turn * 0.25).toFixed(2)}) scale(${c.s})`);
+    }
+  }
+
+  // -- S3 desk / S5 close / S7 grade (one desk, three camera set-ups)
+  if (on('desk') || on('ecu') || on('grade')) {
+    const heft = $('heftD'), sh = $('sheetD');
+    place(heft, 520, 1480, 1.02, -6);
+    // printout slaps down at 7.52
+    const kS = lin(t, 7.42, 7.55);
+    place(sh, 600, mix(380, 760, eOut(kS)), mix(1.5, 1.05, eOut(kS)), mix(-14, 4, eOut(kS)), clamp(kS * 3));
+    let cx = 0, cy = 0, cs = 1, cr = 0;
+    if (on('desk')) { cs = mix(1.0, 1.08, eIO(lin(t, 7.55, 8.55))); cy = 0; }
+    if (on('ecu')) { cs = mix(1.75, 1.95, eIO(lin(t, 9.98, 10.98))); cx = mix(-120, -150, lin(t, 9.98, 10.98)); cy = 260; cr = -2; }
+    if (on('grade')) { cs = mix(1.55, 1.85, eIO(lin(t, 12.10, 13.98))); cx = -60; cy = 220; cr = -4 * (1 - eOut(lin(t, 12.10, 12.4))); }
+    const [dx, dy, dr] = drift(t, 0.6);
+    const s1 = shake(t, 7.52, 34, 0.5), s2 = shake(t, 10.97, 26, 0.45), s3 = shake(t, 12.47, 44, 0.6), s4 = shake(t, 10.98, 0, 0.1);
+    cam($('camDesk'), cx + dx + s1[0] + s2[0] + s3[0], cy + dy + s1[1] + s2[1] + s3[1], cs, cr + dr + s1[2] + s2[2] + s3[2]);
+    // the slapping hand: in with the printout, rests, taps once, leaves
+    const sl = window.dSlap;
+    const handIn = eOut(lin(t, 7.40, 7.52)), handOut = eIn(lin(t, 8.15, 8.45));
+    const tap = Math.exp(-Math.pow((t - 7.95) / 0.05, 2));
+    sl.setAttribute('transform', `translate(${mix(1250, 760, handIn) + 500 * handOut} ${mix(200, 640, handIn) - 400 * handOut - 30 * tap}) rotate(${mix(-30, -12, handIn)}) scale(1.25)`);
+    sl.style.display = on('desk') ? 'block' : 'none';
+    // red pen: circles the printout's text on "Handschrift", writes the 6
+    const pen = window.dHand;
+    const kc = eIO(lin(t, 10.30, 10.72));
+    const circ = window.dCircle;
+    if (!circ.getAttribute('d')) { seed = 21; circ.setAttribute('d', handEllipse(600, 800, 300, 360, 1.15, -2.2)); }
+    setDraw(circ, t >= 10.30 ? kc : 0);
+    const six = window.dSix;
+    if (!six.getAttribute('d')) {
+      six.setAttribute('d', 'M708,520 C640,540 560,640 548,760 C536,880 590,960 668,952 C748,944 772,868 744,816 C716,764 640,764 600,800 C576,822 562,850 556,880');
+      window.dSixU1.setAttribute('d', wobbleLine(500, 1010, 840, 992, 4));
+      window.dSixU2.setAttribute('d', wobbleLine(520, 1040, 820, 1026, 3));
+      window.dWord.setAttribute('x', 360); window.dWord.setAttribute('y', 1150); window.dWord.setAttribute('transform', 'rotate(-5 600 1120)');
+    }
+    const k6 = eIO(lin(t, 12.16, 12.46));
+    setDraw(six, t >= 12.16 ? k6 : 0);
+    setDraw(window.dSixU1, lin(t, 12.50, 12.62)); setDraw(window.dSixU2, lin(t, 12.60, 12.70));
+    reveal(window.dWord, lin(t, 12.78, 13.40));
+    // where is the pen tip?
+    let px = 1400, py = 300, pv = false;
+    if (on('ecu')) {
+      pv = true;
+      if (t < 10.30) { px = mix(1300, 910, eOut(lin(t, 9.98, 10.28))); py = mix(1100, 640, eOut(lin(t, 9.98, 10.28))); }
+      else if (t < 10.72) { const L = circ.getTotalLength(); const P = circ.getPointAtLength(L * kc); px = P.x; py = P.y; }
+      else { const k = eIn(lin(t, 10.72, 10.98)); const L = circ.getTotalLength(); const P = circ.getPointAtLength(L); px = P.x + 500 * k; py = P.y - 300 * k; }
+    }
+    if (on('grade')) {
+      pv = true;
+      if (t < 12.16) { px = mix(1250, 708, eOut(lin(t, 12.10, 12.16))); py = mix(300, 520, eOut(lin(t, 12.10, 12.16))); }
+      else if (t < 12.46) { const L = six.getTotalLength(); const P = six.getPointAtLength(L * k6); px = P.x; py = P.y; }
+      else if (t < 12.70) { const P = (t < 12.62 ? window.dSixU1 : window.dSixU2); const k = t < 12.62 ? lin(t, 12.50, 12.62) : lin(t, 12.60, 12.70); const L = P.getTotalLength(); const Q = P.getPointAtLength(L * k); px = Q.x; py = Q.y; }
+      else if (t < 13.40) { const k = lin(t, 12.78, 13.40); px = 360 + 560 * k; py = 1120 - 40 * k + 18 * Math.sin(t * 40); }
+      else { const k = eIn(lin(t, 13.40, 13.7)); px = 920 + 500 * k; py = 1080 - 300 * k; }
+    }
+    pen.style.display = pv ? 'block' : 'none';
+    pen.setAttribute('transform', `translate(${px.toFixed(1)} ${py.toFixed(1)}) rotate(${(-6 + 4 * Math.sin(t * 9)).toFixed(2)})`);
+  }
+
+  // -- S4 face
+  if (on('face')) {
+    const k = lin(t, SH.face[0], SH.face[1]);
+    const [dx, dy, dr] = drift(t, 1.1);
+    cam($('camFace'), dx, dy + 30 * (1 - eOut(k)), mix(1.0, 1.10, eIO(k)), dr - 1.5);
+    // she leans in a little
+    window.F.setAttribute('transform', `translate(540 1000) scale(${mix(1, 1.04, eIO(k))}) rotate(${mix(-2, 1.5, eIO(k))}) translate(-540 -1000)`);
+    window.FG.setAttribute('transform', window.F.getAttribute('transform'));
+    window.FMouth.setAttribute('transform', window.F.getAttribute('transform'));
+    // the glint sweeps over the lenses
+    const gk = lin(t, 8.62, 8.95);
+    window.FGlint.setAttribute('opacity', (Math.sin(Math.PI * gk) * 1).toFixed(2));
+    window.FGlint.setAttribute('transform', `${window.F.getAttribute('transform')} translate(${mix(360, 770, gk)} ${mix(985, 1010, gk)}) rotate(${gk * 90}) scale(${0.6 + 0.8 * Math.sin(Math.PI * gk)})`);
+    // mouth moves while she speaks
+    const talk = t > SAY.a[0] && t < SAY.a[1] ? Math.abs(Math.sin((t - SAY.a[0]) * 17)) * Math.sin(Math.PI * lin(t, SAY.a[0], SAY.a[1])) : 0;
+    window.FMouth.setAttribute('ry', (3 + 16 * talk).toFixed(1));
+  }
+
+  // -- S6 class turns round
+  if (on('klass')) {
+    const k = lin(t, SH.klass[0], SH.klass[1]);
+    const pan = mix(380, -380, eOut(lin(t, 10.98, 11.35))) + mix(0, -120, eIO(lin(t, 11.35, 12.10)));
+    const [dx, dy, dr] = drift(t, 1.4);
+    const [sx, sy, sr] = shake(t, 10.99, 30, 0.3);
+    cam($('camClass'), pan + dx + sx, dy + sy, mix(1.04, 1.12, eIO(k)), dr + sr);
+    $('camClass').style.filter = t < 11.2 ? `blur(${(18 * (1 - lin(t, 10.98, 11.2))).toFixed(1)}px)` : 'none';
+    for (const c of window.classFront) {
+      // eyes open one after the other, all looking at you
+      const t0 = 11.02 + ((c.i * 7 + c.ri * 3) % 9) * 0.06;
+      const op = eBack(lin(t, t0, t0 + 0.16));
+      const blink = Math.exp(-Math.pow((t - (t0 + 0.55 + (c.i % 4) * 0.13)) / 0.035, 2));
+      const sy = clamp(op) * (1 - 0.9 * blink);
+      c.p.eyes.setAttribute('transform', `translate(0 -196) scale(1 ${sy.toFixed(3)}) translate(0 196)`);
+      c.p.pup.setAttribute('transform', `translate(0 -196) scale(1 ${sy.toFixed(3)}) translate(0 196)`);
+      c.p.eyes.setAttribute('opacity', (0.8 + 0.2 * clamp(op)).toFixed(2));
+      const lean = 6 * eOut(lin(t, t0, t0 + 0.3)) * (c.i % 2 ? 1 : -1);
+      c.p.g.setAttribute('transform', `translate(${c.x} ${(c.ri === 0 ? 1080 : 1460) - 10 * eOut(lin(t, t0, t0 + 0.3))}) rotate(${lean.toFixed(2)}) scale(${c.ri === 0 ? .9 : 1.35})`);
+    }
+  }
+
+  // -- the words, on screen as she says them
+  const s1 = $('say1'), s2 = $('say2');
+  const w1 = [...s1.querySelectorAll('.w')], w2 = [...s2.querySelectorAll('.w')];
+  const W1 = [8.78, 9.08, 9.36, 9.80], W2 = [10.10, 10.36];
+  w1.forEach((w, i) => { const a = lin(t, W1[i], W1[i] + 0.12); w.style.opacity = a * (1 - lin(t, 9.92, 10.02)); w.style.transform = `translateY(${(1 - eOut(a)) * 18}px)`; });
+  w2.forEach((w, i) => { const a = lin(t, W2[i], W2[i] + 0.10); w.style.opacity = a * (1 - lin(t, 10.92, 11.0));
+    w.style.transform = `scale(${1 + (i === 1 ? 0.25 * Math.exp(-(t - W2[i]) * 9) * (t > W2[i] ? 1 : 0) : 0)})`; });
+  s1.style.top = '1380px'; s2.style.top = '1430px';
+  // flash on the slap, the circle and the grade
+  const fl = 0.30 * Math.exp(-Math.pow((t - 7.53) / 0.05, 2)) + 0.18 * Math.exp(-Math.pow((t - 10.99) / 0.05, 2)) + 0.38 * Math.exp(-Math.pow((t - 12.47) / 0.06, 2));
+  $('flash').style.opacity = fl.toFixed(3);
+  $('flash').style.background = t > 12 ? '#ffe9e6' : '#fff';
+  // the end of the scene sinks into the dark, then the sponge takes it away
+  $('dark').style.opacity = (0.75 * eIO(lin(t, 13.35, 13.95))).toFixed(3);
+
+  // ---------------- part 3: sponge wipe + chalk sentence (v2's clock)
+  const u = t - CHALK_SHIFT;
+  const w1k = lin(u, 7.12, 7.72); const edge = mix(-25, 125, eIO(w1k));
+  p2.style.webkitMaskImage = w1k > 0 ? `linear-gradient(98deg, transparent ${edge - 14}%, black ${edge + 4}%)` : 'none';
+  const sm1 = $('smear1');
+  sm1.style.left = '-160px'; sm1.style.top = '520px'; sm1.style.width = '1400px'; sm1.style.transform = 'rotate(-4deg)';
+  sm1.style.opacity = (0.38 * lin(u, 7.12, 7.3)) * (1 - lin(u, 8.3, 9.15));
+  sm1.style.clipPath = `inset(0 ${100 - clamp(edge + 8, 0, 100)}% 0 0)`;
+  const c1 = $('c1'), c1b = $('c1b'), c2 = $('c2'), c3 = $('c3');
+  c1.style.transform = `translate(${520 - c1.offsetWidth/2}px, 470px) rotate(-3deg)`;
+  c1b.style.transform = `translate(${540 - c1b.offsetWidth/2}px, 625px) rotate(-3deg)`;
+  c2.style.transform = `translate(${545 - c2.offsetWidth/2}px, 775px) rotate(-3deg)`;
+  c3.style.transform = `translate(${530 - c3.offsetWidth/2}px, 975px) rotate(-3deg)`;
+  reveal(c1, lin(u, 7.30, 7.62)); reveal(c1b, lin(u, 7.62, 8.06)); reveal(c2, lin(u, 8.06, 8.40)); reveal(c3, lin(u, 8.40, 8.74));
+  setDraw($('cUnder'), lin(u, 8.38, 8.56));
+  const w2k = lin(u, 8.86, 9.14); const e2 = mix(-25, 125, eIO(w2k));
+  $('chalkScene').style.webkitMaskImage = w2k > 0 ? `linear-gradient(98deg, transparent ${e2 - 14}%, black ${e2 + 4}%)` : 'none';
+  $('chalkScene').style.display = u > 7.0 ? 'block' : 'none';
+  const sm2 = $('smear2');
+  sm2.style.left = '-160px'; sm2.style.top = '600px'; sm2.style.width = '1400px'; sm2.style.transform = 'rotate(-3deg)';
+  sm2.style.opacity = 0.4 * lin(u, 8.86, 8.95) * (1 - lin(u, 9.0, 9.15));
+  sm2.style.clipPath = `inset(0 ${100 - clamp(e2 + 8, 0, 100)}% 0 0)`;
+};
+window.ready = Promise.all([document.fonts.load('80px IDB'), document.fonts.load('40px IDS'), document.fonts.load('700 60px Kalam'), document.fonts.load('600 60px Caveat'),
+  ...[...document.images].map(i => i.decode().catch(() => {}))]).then(() => document.fonts.ready).then(() => window.render(0));
+</script>
+</body>
+</html>
