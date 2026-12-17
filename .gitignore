@@ -19,3 +19,6 @@ profile/
 # README images: a synthetic demo and a real example published on purpose by the repository owner
 !docs/demo.png
 !docs/real-example.png
+
+# build assets of the TikTok video (chalkboard, textures, fonts), kept on purpose
+!tiktok/v2-source/assets.zip

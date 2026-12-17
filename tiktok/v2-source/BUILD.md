@@ -13,6 +13,10 @@
 5. `make_intro_audio.py` places the cloned voice lines (Higgsfield Seed Audio, from a 15 s sample
    of the owner's voice) and synthesised paper, pen, chalk and sponge sounds.
 
-Images are not committed (`.gitignore`); the scripts regenerate them.
+`assets.zip` holds the images and fonts the intro and the background step need: `board.png`,
+`chalkmask.png`, `smear.png`, `heft_crop.png`, `kalam-700.woff2`, `caveat-600.woff2`, with the fonts'
+licences (SIL Open Font License, `OFL-Kalam.txt`, `OFL-Caveat.txt`). Unzip it into the folder that
+holds `intro.html`. The cloned voice track is not in the repository: rebuilding the audio needs a new
+voice take, or your own recording of the three sentences.
 
 The scripts still point at the working folders of the session that made them (`/tmp/...`, the uploaded MP4); change those paths before running them again.
