@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<style>
+@font-face { font-family: Kalam; src: url(kalam-700.woff2) format('woff2'); font-weight: 700; }
+@font-face { font-family: Caveat; src: url(caveat-600.woff2) format('woff2'); font-weight: 600; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1080px; height: 1920px; overflow: hidden; background: #22352c; }
+#stage { position: absolute; inset: 0; overflow: hidden; }
+#board { position: absolute; inset: 0; width: 1080px; height: 1920px; }
+.layer { position: absolute; inset: 0; }
+
+/* headline: same voice as the main video */
+.headline { position: absolute; left: 50px; right: 50px; top: 150px; text-align: center;
+  font-family: 'Inter', sans-serif; font-weight: 900; font-size: 80px; line-height: 1.1;
+  color: #fff; letter-spacing: -2px; text-shadow: 0 4px 18px rgba(0,0,0,.35); }
+.hl-box { background: #F7DD6E; color: #121212; padding: 0 14px; border-radius: 12px;
+  box-shadow: 0 0 26px rgba(247,221,110,.45); text-shadow: none; display: inline-block; line-height: 1.02; }
+.pink { color: #FF5A89; }
+
+.caption { position: absolute; left: 40px; right: 40px; top: 1318px; text-align: center;
+  font-family: 'Inter', sans-serif; font-weight: 900; font-size: 62px; color: #FEDF48;
+  -webkit-text-stroke: 11px #111; paint-order: stroke fill; letter-spacing: -1.5px;
+  filter: drop-shadow(0 4px 10px rgba(0,0,0,.35)); }
+
+/* chat window, neutral, no brand */
+#chat { position: absolute; left: 70px; top: 470px; width: 940px; height: 680px; background: #fff;
+  border-radius: 34px; box-shadow: 0 30px 60px rgba(0,0,0,.35), 0 2px 0 rgba(0,0,0,.05);
+  font-family: Inter, sans-serif; color: #1d1d1f; overflow: hidden; }
+#chat .bar { height: 92px; display: flex; align-items: center; gap: 18px; padding: 0 34px; border-bottom: 1px solid #ececec;
+  font-size: 32px; font-weight: 600; }
+#chat .dot { width: 44px; height: 44px; border-radius: 50%; background: #1d1d1f; position: relative; }
+#chat .dot::after { content: ''; position: absolute; inset: 13px; border-radius: 50%; border: 3px solid #fff; }
+#chat .msgs { padding: 34px; }
+#chat .me { margin-left: auto; max-width: 640px; background: #f1f1f1; border-radius: 30px; padding: 22px 28px;
+  font-size: 36px; line-height: 1.32; min-height: 100px; }
+#chat .ai { margin-top: 34px; font-size: 32px; line-height: 1.48; color: #2a2a2a; max-width: 790px; }
+#chat .ai span { opacity: 0; }
+#chat .input { position: absolute; left: 30px; right: 30px; bottom: 26px; height: 74px; border-radius: 37px;
+  background: #f4f4f4; display: flex; align-items: center; padding: 0 30px; font-size: 27px; color: #9a9a9a; }
+#chat .send { position: absolute; right: 12px; top: 12px; width: 50px; height: 50px; border-radius: 50%; background: #1d1d1f; }
+.caret { display: inline-block; width: 3px; height: 1.05em; background: #1d1d1f; vertical-align: -0.15em; margin-left: 2px; }
+
+/* the printed sheet */
+#sheet { position: absolute; left: 0; top: 0; width: 600px; height: 849px; background: #fdfdfb;
+  box-shadow: 0 26px 50px rgba(0,0,0,.42), 0 3px 6px rgba(0,0,0,.18); transform-origin: 50% 50%;
+  padding: 52px 54px; font-family: Carlito, Calibri, sans-serif; color: #1a1a1a; }
+#sheet .meta { display: flex; justify-content: space-between; font-size: 15px; color: #444; margin-bottom: 26px; }
+#sheet h1 { font-size: 22px; font-weight: 700; margin-bottom: 16px; line-height: 1.25; }
+#sheet p { font-size: 15.6px; line-height: 1.5; text-align: justify; hyphens: auto; margin-bottom: 11px; }
+#sheet .foot { position: absolute; bottom: 30px; left: 0; right: 0; text-align: center; font-size: 13px; color: #777; }
+
+/* his exercise book: real handwriting on ruled paper */
+#heft { position: absolute; left: 0; top: 0; width: 800px; height: 330px; background: #fbfbf6;
+  border-radius: 6px; box-shadow: 0 24px 46px rgba(0,0,0,.4), 0 2px 5px rgba(0,0,0,.15); overflow: hidden;
+  transform-origin: 50% 50%;
+  background-image: repeating-linear-gradient(to bottom, transparent 0, transparent 41px, #c9d3df 41px, #c9d3df 43px);
+  background-position: 0 232px; }
+#heft .margin { position: absolute; top: 0; bottom: 0; left: 0; width: 8px; background: #f0f0ea; }
+#heft img { position: absolute; left: 16px; top: 12px; width: 1100px; }
+
+.chalk { position: absolute; font-family: Kalam, cursive; font-weight: 700; color: #eef1ea; white-space: nowrap;
+  -webkit-mask-image: url(chalkmask.png); -webkit-mask-size: 420px 420px; mask-image: url(chalkmask.png); mask-size: 420px 420px;
+  text-shadow: 0 0 2px rgba(238,241,234,.35); }
+.chalk.yellow { color: #F2D65C; text-shadow: 0 0 2px rgba(242,214,92,.35); }
+
+#redLayer { position: absolute; inset: 0; }
+#sticky { position: absolute; left: 0; top: 0; width: 360px; height: 330px; transform-origin: 50% 50%;
+  background: linear-gradient(170deg, #fff6b8 0%, #ffef9a 70%, #f7e48a 100%);
+  box-shadow: 0 22px 34px rgba(0,0,0,.38), 0 2px 4px rgba(0,0,0,.15); padding: 62px 20px 0 26px;
+  font-family: Caveat, cursive; font-weight: 600; font-size: 66px; line-height: 1.05; color: #d3262e; }
+#sticky div { white-space: nowrap; width: max-content; }
+#sticky #st2 { display: block; width: max-content; }
+.smear { position: absolute; opacity: 0; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <img id="board" src="board.png">
+  <div class="layer" id="scene">
+    <div class="layer" id="papers">
+      <div id="chat">
+        <div class="bar"><div class="dot"></div>Chat</div>
+        <div class="msgs">
+          <div class="me" id="prompt"></div>
+          <div class="ai" id="answer"></div>
+        </div>
+        <div class="input">Nachricht schreiben …<div class="send"></div></div>
+      </div>
+      <div id="sheet">
+        <div class="meta"><span>Deutsch · Hausaufgabe</span><span>Klasse 9b</span></div>
+        <h1>Erörterung: Ist Richter Adam eine komische Figur?</h1>
+        <p>In Heinrich von Kleists Lustspiel „Der zerbrochne Krug“ steht Dorfrichter Adam im Mittelpunkt der Handlung. Im Folgenden wird erörtert, ob Adam in erster Linie als komische Figur zu verstehen ist oder ob seine Darstellung darüber hinausgeht.</p>
+        <p>Für die Einordnung als komische Figur spricht zunächst sein ungeschicktes Verhalten. Adam verstrickt sich zunehmend in Widersprüche, erfindet immer neue Ausreden und versucht vergeblich, die Wahrheit zu verschleiern. Gerade dadurch entstehen zahlreiche komische Situationen.</p>
+        <p>Andererseits zeigt Adam auch bedenkliche Charakterzüge. Er missbraucht sein Amt als Richter, um seine eigene Schuld zu vertuschen, und setzt dabei andere Figuren unter Druck. Damit wird deutlich, dass Kleist nicht nur unterhalten, sondern auch Machtmissbrauch kritisieren möchte.</p>
+        <p>Zusammenfassend lässt sich festhalten, dass Adam zwar viele komische Züge aufweist, seine Figur jedoch deutlich vielschichtiger ist. Gerade die Verbindung von Komik und Ernst macht ihn zu einer der spannendsten Figuren des Stücks.</p>
+        <div class="foot">1</div>
+      </div>
+      <svg id="redSvg" class="layer" width="1080" height="1920" viewBox="0 0 1080 1920">
+        <path id="ellipse" fill="none" stroke="#d3262e" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" opacity=".92"/>
+      </svg>
+      <div id="heft"><div class="margin"></div><img src="heft_crop.png"></div>
+      <div id="sticky"><div id="st1">Nicht deine</div><div id="st2">Handschrift!?</div></div>
+      <svg class="layer" width="1080" height="1920" viewBox="0 0 1080 1920">
+        <path id="under1" fill="none" stroke="#d3262e" stroke-width="6" stroke-linecap="round" opacity=".9"/>
+        <path id="under2" fill="none" stroke="#d3262e" stroke-width="5" stroke-linecap="round" opacity=".9"/>
+      </svg>
+    </div>
+    <div class="headline" id="h1">Die Hausaufgabe<br>macht <span class="hl-box">ChatGPT</span></div>
+    <div class="headline" id="h2">Die Lehrerin<br>merkt’s <span class="pink">sofort</span></div>
+  </div>
+  <img class="smear" id="smear1" src="smear.png">
+  <div class="layer" id="chalkScene">
+    <div class="chalk" id="c1" style="font-size:128px">Das muss</div>
+    <div class="chalk" id="c1b" style="font-size:128px">jetzt aber</div>
+    <div class="chalk yellow" id="c2" style="font-size:150px">nicht mehr</div>
+    <div class="chalk" id="c3" style="font-size:128px">so sein.</div>
+    <svg class="layer" width="1080" height="1920" viewBox="0 0 1080 1920">
+      <path id="cUnder" fill="none" stroke="#F2D65C" stroke-width="10" stroke-linecap="round" opacity=".9"/>
+    </svg>
+  </div>
+  <img class="smear" id="smear2" src="smear.png">
+  <div class="caption" id="cap"></div>
+</div>
+<script>
+const clamp = (x, a=0, b=1) => Math.min(b, Math.max(a, x));
+const lin = (t, a, b) => clamp((t - a) / (b - a));
+const eOut = x => 1 - Math.pow(1 - x, 3);
+const eIO = x => x < .5 ? 4*x*x*x : 1 - Math.pow(-2*x + 2, 3) / 2;
+const eBack = x => { const c1 = 1.5, c3 = c1 + 1; return 1 + c3*Math.pow(x-1,3) + c1*Math.pow(x-1,2); };
+const mix = (a, b, k) => a + (b - a) * k;
+const $ = id => document.getElementById(id);
+
+// seeded noise for hand-drawn paths
+let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+function handEllipse(cx, cy, rx, ry, turns, a0) {
+  const pts = []; const n = 90;
+  const ph1 = rnd()*6, ph2 = rnd()*6;
+  for (let i = 0; i <= n; i++) {
+    const u = i / n, a = a0 + u * turns * Math.PI * 2;
+    const j = 1 + 0.035*Math.sin(a*2 + ph1) + 0.02*Math.sin(a*3 + ph2) + 0.05*u;
+    pts.push([cx + Math.cos(a)*rx*j, cy + Math.sin(a)*ry*j]);
+  }
+  return 'M' + pts.map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' L');
+}
+function wobbleLine(x0, y0, x1, y1, amp) {
+  const pts = []; const n = 24; const ph = rnd()*6;
+  for (let i = 0; i <= n; i++) { const u = i/n;
+    pts.push([mix(x0,x1,u), mix(y0,y1,u) + amp*Math.sin(u*5 + ph)]); }
+  return 'M' + pts.map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' L');
+}
+function setDraw(el, k) {
+  const L = el.getTotalLength(); el.style.strokeDasharray = L; el.style.strokeDashoffset = L * (1 - k);
+  el.style.visibility = k > 0 ? 'visible' : 'hidden';
+}
+function reveal(el, k) { el.style.clipPath = `inset(-30px ${(100 - k*100).toFixed(2)}% -30px -10px)`; el.style.visibility = k > 0 ? 'visible' : 'hidden'; }
+
+// fixed geometry
+const SHEET_W = 600, SHEET_H = 849;
+$('ellipse').setAttribute('d', handEllipse(318, 690, 250, 318, 1.12, -2.3));
+$('under1').setAttribute('d', wobbleLine(676, 640, 948, 674, 2));
+$('under2').setAttribute('d', wobbleLine(690, 658, 936, 689, 1.5));
+$('cUnder').setAttribute('d', wobbleLine(215, 962, 875, 942, 5));
+
+const PROMPT = 'Schreib mir eine Erörterung über Richter Adam. Eine Seite, bitte.';
+const ANSWER = 'Gerne! Hier ist deine Erörterung: „Ist Richter Adam eine komische Figur?“ In Heinrich von Kleists Lustspiel steht Dorfrichter Adam im Mittelpunkt …';
+$('answer').innerHTML = ANSWER.split(' ').map(w => `<span>${w} </span>`).join('');
+const answerSpans = [...document.querySelectorAll('#answer span')];
+
+// captions (times in seconds, from the voice track)
+const CAPS = [
+  [0.15, 0.86, 'Ein Schüler hat'], [0.86, 1.86, 'seine Hausaufgaben'], [1.86, 3.12, 'mit ChatGPT gemacht.'],
+  [3.30, 4.22, 'Doch seiner Lehrerin'], [4.22, 5.40, 'ist sofort aufgefallen:'],
+  [5.48, 6.12, 'Das ist gar nicht'], [6.12, 7.05, 'seine Handschrift.'],
+];
+
+function place(el, cx, cy, s, rot, op=1) {
+  el.style.transform = `translate(${cx - el.offsetWidth/2}px, ${cy - el.offsetHeight/2}px) rotate(${rot}deg) scale(${s})`;
+  el.style.opacity = op;
+}
+function pop(el, t, t0, dur=0.28, t1=99, out=0.22) {
+  const kin = eBack(lin(t, t0, t0 + dur)), kout = eIO(lin(t, t1, t1 + out));
+  const op = lin(t, t0, t0 + dur*0.6) * (1 - kout);
+  el.style.opacity = op;
+  el.style.transform = `translateY(${(1-kin)*26 - kout*30}px) scale(${0.92 + 0.08*kin})`;
+}
+
+window.render = function (t) {
+  // headlines
+  pop($('h1'), t, -0.30, 0.30, 3.20, 0.20);
+  pop($('h2'), t, 3.32, 0.30, 7.05, 0.20);
+
+  // chat window
+  const chat = $('chat');
+  const cin = eOut(lin(t, -0.30, 0.15));
+  const cfade = lin(t, 3.25, 3.70);
+  chat.style.opacity = cin * (1 - cfade) * (1 - 0.25*lin(t, 1.5, 2.0));
+  chat.style.transform = `translateY(${(1-cin)*70}px) scale(${1 - 0.04*eIO(lin(t,1.5,2.1))})`;
+  const nP = Math.round(PROMPT.length * lin(t, 0.10, 1.05));
+  $('prompt').innerHTML = PROMPT.slice(0, nP) + (t < 1.2 ? '<span class="caret"></span>' : '');
+  const kA = lin(t, 1.15, 1.75);
+  answerSpans.forEach((s, i) => s.style.opacity = (i / answerSpans.length) < kA ? 1 : 0);
+
+  // printed sheet: falls in like a fresh printout, then moves for the comparison
+  const sheet = $('sheet');
+  const kDrop = lin(t, 1.40, 2.05);
+  let cx = 540, cy = mix(-700, 820, eBack(kDrop)), s = 1.07, rot = mix(-11, -2.5, eOut(kDrop));
+  const kMove = eIO(lin(t, 3.30, 3.88));
+  cx = mix(cx, 325, kMove); cy = mix(cy, 715, kMove); s = mix(s, 0.78, kMove); rot = mix(rot, -4, kMove);
+  sheet.style.visibility = t >= 1.40 ? 'visible' : 'hidden';
+  place(sheet, cx, cy, s, rot + 0.4*Math.sin(t*1.3));
+
+  // his exercise book slides in from the right and lands on the printout
+  const heft = $('heft');
+  const kH = eOut(lin(t, 3.45, 4.02));
+  heft.style.visibility = t >= 3.45 ? 'visible' : 'hidden';
+  place(heft, mix(1600, 640, kH), mix(1160, 1115, kH), 1, mix(9, 3, kH));
+
+  // teacher's red pen around the typed text
+  setDraw($('ellipse'), eIO(lin(t, 4.30, 5.20)));
+
+  // her sticky note, slapped on, then written in red
+  const st = $('sticky');
+  const kS = lin(t, 5.40, 5.62);
+  st.style.visibility = t >= 5.40 ? 'visible' : 'hidden';
+  place(st, 820, 590, mix(1.35, 1, eOut(kS)), 7, clamp(kS * 2));
+  reveal($('st1'), lin(t, 5.55, 6.10)); reveal($('st2'), lin(t, 6.10, 6.72));
+  setDraw($('under1'), lin(t, 6.72, 6.90));
+  setDraw($('under2'), lin(t, 6.88, 7.02));
+
+  // a slow push-in while the verdict lands
+  const push = 1 + 0.035 * eIO(lin(t, 5.4, 7.1));
+  $('papers').style.transform = `scale(${push})`; $('papers').style.transformOrigin = '430px 950px';
+
+  // sponge wipe 1: wipes the whole scene away, left to right
+  const w1 = lin(t, 7.12, 7.72);
+  const edge = mix(-25, 125, eIO(w1));
+  $('scene').style.webkitMaskImage = w1 > 0 ? `linear-gradient(98deg, transparent ${edge - 14}%, black ${edge + 4}%)` : 'none';
+  $('scene').style.display = w1 >= 1 ? 'none' : 'block';
+  const sm1 = $('smear1');
+  sm1.style.left = '-160px'; sm1.style.top = '520px'; sm1.style.width = '1400px'; sm1.style.transform = 'rotate(-4deg)';
+  sm1.style.opacity = (0.38 * lin(t, 7.12, 7.3)) * (1 - lin(t, 8.3, 9.15));
+  sm1.style.clipPath = `inset(0 ${100 - clamp(edge + 8, 0, 100)}% 0 0)`;
+
+  // chalk sentence
+  const c1 = $('c1'), c1b = $('c1b'), c2 = $('c2'), c3 = $('c3');
+  c1.style.transform = `translate(${520 - c1.offsetWidth/2}px, 470px) rotate(-3deg)`;
+  c1b.style.transform = `translate(${540 - c1b.offsetWidth/2}px, 625px) rotate(-3deg)`;
+  c2.style.transform = `translate(${545 - c2.offsetWidth/2}px, 775px) rotate(-3deg)`;
+  c3.style.transform = `translate(${530 - c3.offsetWidth/2}px, 975px) rotate(-3deg)`;
+  reveal(c1, lin(t, 7.30, 7.62)); reveal(c1b, lin(t, 7.62, 8.06)); reveal(c2, lin(t, 8.06, 8.40)); reveal(c3, lin(t, 8.40, 8.74));
+  setDraw($('cUnder'), lin(t, 8.38, 8.56));
+  const w2 = lin(t, 8.86, 9.14);
+  const e2 = mix(-25, 125, eIO(w2));
+  $('chalkScene').style.webkitMaskImage = w2 > 0 ? `linear-gradient(98deg, transparent ${e2 - 14}%, black ${e2 + 4}%)` : 'none';
+  const sm2 = $('smear2');
+  sm2.style.left = '-160px'; sm2.style.top = '600px'; sm2.style.width = '1400px'; sm2.style.transform = 'rotate(-3deg)';
+  sm2.style.opacity = 0.4 * lin(t, 8.86, 8.95) * (1 - lin(t, 9.0, 9.15));
+  sm2.style.clipPath = `inset(0 ${100 - clamp(e2 + 8, 0, 100)}% 0 0)`;
+
+  // captions
+  const cap = $('cap'); const c = CAPS.find(c => t >= c[0] && t < c[1]);
+  cap.textContent = c ? c[2] : '';
+  if (c) { const k = eBack(lin(t, c[0], c[0] + 0.14)); cap.style.transform = `scale(${0.88 + 0.12*k})`; }
+};
+window.render(0);
+</script>
+</body>
+</html>
