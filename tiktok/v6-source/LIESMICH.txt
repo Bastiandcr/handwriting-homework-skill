@@ -1,0 +1,42 @@
+TikTok "Handwriting Homework" – Projektdateien v5
+================================================
+
+handwriting-homework-tiktok-v5.mp4   Das fertige Video (48,8 s, 1080x1920, 30 fps, -14 LUFS)
+
+Was neu ist gegenüber v4
+  - Neue Klassenzimmer-Szene (9,0–25,0 s): Die Lehrerin läuft vor der ganzen Klasse auf dich zu,
+    knallt den Ausdruck auf den Tisch, "Das ist nicht … deine Handschrift.", die Klasse dreht sich um, rote 6.
+  - Eine Farbpalette fürs ganze Video: Tafelgrün, Kreideweiß, Papierweiß, ein Gelb (#F7D94C), ein Rot (#E8413A).
+  - Die Szene "Lesen & verstehen" ist rausgeschnitten.
+
+Dateien
+  intro.html          Die neue Intro-Szene (Chat -> Ausdruck -> Klassenzimmer -> Kreidesatz), Bild für Bild gerendert
+  index.html          Das Original-Projekt von v1 (alle anderen Szenen)
+  make_main.py        Macht aus index.html die v5-Fassung main.html (neue Farben, keine Emojis, Schwamm-Wischer, Schlusskarte)
+  main.html           Das Ergebnis von make_main.py
+  timeline.js, assets/  Zeitplan und Bildmaterial aus v1
+  board.png, smear.png, chalkmask.png, heft_crop.png, *.woff2   Tafel, Schwamm, Kreide-Textur, Heftseite, Schriften (aus v2)
+  render.js           Rendert main.html / intro.html (Playwright + ffmpeg)
+  t_hook.json, t_intro.json, t_rest.json   Welche Zeitpunkte in welcher Reihenfolge gerendert werden
+  make_audio.py       Baut den Ton: v4-Ton neu geschnitten + Klassenzimmer-Geräusche + Lehrerin
+  teacher.wav         Die Stimme der Lehrerin (Seed Audio über Higgsfield)
+  sfx/                Geräusche von Epidemic Sound über Higgsfield (Murmeln, Absätze, Uhr, Herzschlag, Ausdruck auf den Tisch,
+                      tiefer Schlag, "Ohhh"). Nur für dieses Video lizenziert: nicht weitergeben oder für andere Videos nutzen.
+  ton/v4_ton.m4a      Der fertige Ton von v4 (Quelle für Erzähler, Hook und Hauptteil)
+  ton/mix_v5.wav      Der fertige v5-Ton vor der Lautheits-Anpassung
+  BUILD.md            Szenenplan mit Zeiten und die Schritte zum Neu-Rendern (englisch)
+
+Neu rendern (Node + Playwright, Python 3 mit numpy, scipy, soundfile, ffmpeg, Inter-Display-Schriften)
+  python3 make_main.py
+  node render.js main.html video main_hook.mp4 t_hook.json
+  node render.js main.html video main_rest.mp4 t_rest.json
+  node render.js intro.html video intro.mp4 t_intro.json
+  python3 make_audio.py ton/v4_ton.m4a teacher.wav mix.wav sfx
+  (Reihenfolge zusammenfügen: main_hook.mp4, intro.mp4, main_rest.mp4)
+  ffmpeg -f concat -safe 0 -i liste.txt -c copy video.mp4
+  ffmpeg -i video.mp4 -i mix.wav -map 0:v -map 1:a -c:v libx264 -crf 17 -pix_fmt yuv420p \
+    -af "loudnorm=I=-14:TP=-1.5:LRA=11,alimiter=limit=0.85:level=false" -c:a aac -b:a 192k -shortest final.mp4
+
+Hinweis: main.html lädt die Schriften über absolute Pfade (/usr/share/fonts/opentype/inter/ und
+/home/user/handwriting-homework-skill/assets/Kalam-Regular.ttf). Auf einem anderen Rechner diese Pfade anpassen.
+Einzelbilder prüfen: node render.js intro.html stills vorschau 8.9,10.5,12.6

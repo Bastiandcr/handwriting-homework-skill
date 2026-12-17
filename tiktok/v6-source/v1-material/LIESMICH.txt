@@ -1,0 +1,26 @@
+TikTok "Handwriting Homework" – Projektdateien v1
+================================================
+
+index.html        alle 8 Szenen, Untertitel, Übergänge, Soundeffekt-Liste (wird Bild für Bild gerendert)
+timeline.js/.json Szenen- und Wortzeiten (aus den echten Stimmlängen)
+sfx.json          Zeitpunkte der Soundeffekte
+assets/           Seite A (echt) und B (vom Skill), Papier/Tinte getrennt, ausgeschnittene Buchstaben, Wortpositionen
+voice/            Benjis 8 Sätze (ElevenLabs v4 über Higgsfield) mit Wortzeiten, dazu die 4 Stimmproben
+tools/            Skripte:
+  letters.py, words.py, inkpaper.py   Bildmaterial aus docs/real-example.png erzeugen
+  voiceprep.py                        Stimme zuschneiden, Wortzeiten berechnen
+  timeline.py                         Zeitplan bauen (schreibt timeline.js/.json)
+  render.js                           Video rendern (Playwright + ffmpeg)
+  audio.py                            Beat + Soundeffekte erzeugen und mit der Stimme mischen (mix.wav)
+
+Hinweis: Die Skripte enthalten noch die absoluten Pfade der Arbeitsumgebung
+(/tmp/claude-0/s/298263313523/scratchpad/...). Zum Neu-Rendern den Pfad V/A
+oben in den Skripten auf den entpackten Ordner anpassen.
+
+Ablauf zum Neu-Rendern:
+  python3 tools/timeline.py
+  node tools/render.js video_noaudio.mp4 30      (schreibt auch sfx.json)
+  python3 tools/audio.py                          (schreibt mix.wav)
+  ffmpeg -i video_noaudio.mp4 -i mix.wav -map 0:v -map 1:a -c:v copy \
+    -af "loudnorm=I=-14:TP=-1.5:LRA=11,alimiter=limit=0.85:level=false" \
+    -c:a aac -b:a 192k -shortest -movflags +faststart final.mp4

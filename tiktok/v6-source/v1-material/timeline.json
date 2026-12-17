@@ -1,0 +1,563 @@
+{
+ "total": 39.34,
+ "scenes": [
+  {
+   "id": "hook",
+   "start": 0.0,
+   "end": 4.65,
+   "vs": 0.08,
+   "ve": 4.53,
+   "text": "Eine dieser Seiten hab ich mit der Hand geschrieben. Die andere hat eine KI gemacht.",
+   "wav": "/tmp/claude-0/s/298263313523/scratchpad/vid/voice/line_0.wav",
+   "words": [
+    [
+     "Eine",
+     0.11,
+     0.39
+    ],
+    [
+     "dieser",
+     0.39,
+     0.702
+    ],
+    [
+     "Seiten",
+     0.702,
+     1.014
+    ],
+    [
+     "hab",
+     1.014,
+     1.17
+    ],
+    [
+     "ich",
+     1.17,
+     1.326
+    ],
+    [
+     "mit",
+     1.326,
+     1.482
+    ],
+    [
+     "der",
+     1.482,
+     1.638
+    ],
+    [
+     "Hand",
+     1.638,
+     1.81
+    ],
+    [
+     "geschrieben.",
+     1.81,
+     2.31
+    ],
+    [
+     "Die",
+     2.76,
+     2.941
+    ],
+    [
+     "andere",
+     2.941,
+     3.429
+    ],
+    [
+     "hat",
+     3.429,
+     3.611
+    ],
+    [
+     "eine",
+     3.611,
+     3.936
+    ],
+    [
+     "KI",
+     3.936,
+     4.098
+    ],
+    [
+     "gemacht.",
+     4.098,
+     4.48
+    ]
+   ]
+  },
+  {
+   "id": "zoom",
+   "start": 4.65,
+   "end": 9.07,
+   "vs": 4.8,
+   "ve": 8.95,
+   "text": "Schreib in die Kommentare: A oder B? Auflösung kommt gleich.",
+   "wav": "/tmp/claude-0/s/298263313523/scratchpad/vid/voice/line_1.wav",
+   "words": [
+    [
+     "Schreib",
+     4.83,
+     5.051
+    ],
+    [
+     "in",
+     5.051,
+     5.191
+    ],
+    [
+     "die",
+     5.191,
+     5.347
+    ],
+    [
+     "Kommentare:",
+     5.347,
+     5.94
+    ],
+    [
+     "A",
+     6.33,
+     6.548
+    ],
+    [
+     "oder",
+     6.548,
+     7.042
+    ],
+    [
+     "B?",
+     7.042,
+     7.26
+    ],
+    [
+     "Auflösung",
+     7.78,
+     8.389
+    ],
+    [
+     "kommt",
+     8.389,
+     8.634
+    ],
+    [
+     "gleich.",
+     8.634,
+     8.9
+    ]
+   ]
+  },
+  {
+   "id": "upload",
+   "start": 9.07,
+   "end": 12.97,
+   "vs": 9.29,
+   "ve": 12.52,
+   "text": "Ich hab Claude einfach eine alte Seite aus meinem Heft gegeben.",
+   "wav": "/tmp/claude-0/s/298263313523/scratchpad/vid/voice/line_2.wav",
+   "words": [
+    [
+     "Ich",
+     9.32,
+     9.49
+    ],
+    [
+     "hab",
+     9.49,
+     9.661
+    ],
+    [
+     "Claude",
+     9.661,
+     10.002
+    ],
+    [
+     "einfach",
+     10.002,
+     10.36
+    ],
+    [
+     "eine",
+     10.36,
+     10.666
+    ],
+    [
+     "alte",
+     10.666,
+     10.971
+    ],
+    [
+     "Seite",
+     10.971,
+     11.295
+    ],
+    [
+     "aus",
+     11.295,
+     11.465
+    ],
+    [
+     "meinem",
+     11.465,
+     11.806
+    ],
+    [
+     "Heft",
+     11.806,
+     11.994
+    ],
+    [
+     "gegeben.",
+     11.994,
+     12.47
+    ]
+   ]
+  },
+  {
+   "id": "cut",
+   "start": 12.97,
+   "end": 18.87,
+   "vs": 13.19,
+   "ve": 18.58,
+   "text": "Der Skill schneidet meine echten Buchstaben aus, kein Font, und fragt, was ich schreiben will.",
+   "wav": "/tmp/claude-0/s/298263313523/scratchpad/vid/voice/line_3.wav",
+   "words": [
+    [
+     "Der",
+     13.22,
+     13.424
+    ],
+    [
+     "Skill",
+     13.424,
+     13.67
+    ],
+    [
+     "schneidet",
+     13.67,
+     14.14
+    ],
+    [
+     "meine",
+     14.14,
+     14.527
+    ],
+    [
+     "echten",
+     14.527,
+     14.934
+    ],
+    [
+     "Buchstaben",
+     14.934,
+     15.566
+    ],
+    [
+     "aus,",
+     15.566,
+     15.77
+    ],
+    [
+     "kein",
+     16.05,
+     16.3
+    ],
+    [
+     "Font,",
+     16.3,
+     16.55
+    ],
+    [
+     "und",
+     17.01,
+     17.205
+    ],
+    [
+     "fragt,",
+     17.205,
+     17.44
+    ],
+    [
+     "was",
+     17.52,
+     17.707
+    ],
+    [
+     "ich",
+     17.707,
+     17.893
+    ],
+    [
+     "schreiben",
+     17.893,
+     18.324
+    ],
+    [
+     "will.",
+     18.324,
+     18.53
+    ]
+   ]
+  },
+  {
+   "id": "page",
+   "start": 18.87,
+   "end": 24.55,
+   "vs": 19.09,
+   "ve": 24.43,
+   "text": "Am Ende kommt eine Seite raus: meine Schrift, mein Papier, meine Tintenfarbe.",
+   "wav": "/tmp/claude-0/s/298263313523/scratchpad/vid/voice/line_4.wav",
+   "words": [
+    [
+     "Am",
+     19.12,
+     19.293
+    ],
+    [
+     "Ende",
+     19.293,
+     19.64
+    ],
+    [
+     "kommt",
+     19.64,
+     19.873
+    ],
+    [
+     "eine",
+     19.873,
+     20.22
+    ],
+    [
+     "Seite",
+     20.22,
+     20.587
+    ],
+    [
+     "raus:",
+     20.587,
+     20.8
+    ],
+    [
+     "meine",
+     21.24,
+     21.567
+    ],
+    [
+     "Schrift,",
+     21.567,
+     21.81
+    ],
+    [
+     "mein",
+     22.31,
+     22.57
+    ],
+    [
+     "Papier,",
+     22.57,
+     23.04
+    ],
+    [
+     "meine",
+     23.31,
+     23.66
+    ],
+    [
+     "Tintenfarbe.",
+     23.66,
+     24.38
+    ]
+   ]
+  },
+  {
+   "id": "reveal",
+   "start": 24.55,
+   "end": 28.64,
+   "vs": 25.3,
+   "ve": 27.97,
+   "text": "B war die KI. Hättet ihr's gewusst?",
+   "wav": "/tmp/claude-0/s/298263313523/scratchpad/vid/voice/line_5.wav",
+   "words": [
+    [
+     "B",
+     25.33,
+     25.554
+    ],
+    [
+     "war",
+     25.554,
+     25.835
+    ],
+    [
+     "die",
+     25.835,
+     26.117
+    ],
+    [
+     "KI.",
+     26.117,
+     26.37
+    ],
+    [
+     "Hättet",
+     26.9,
+     27.292
+    ],
+    [
+     "ihr's",
+     27.292,
+     27.508
+    ],
+    [
+     "gewusst?",
+     27.508,
+     27.92
+    ]
+   ]
+  },
+  {
+   "id": "learn",
+   "start": 28.64,
+   "end": 32.55,
+   "vs": 28.86,
+   "ve": 32.08,
+   "text": "Und klar: Verstehen muss man den Text trotzdem selbst.",
+   "wav": "/tmp/claude-0/s/298263313523/scratchpad/vid/voice/line_6.wav",
+   "words": [
+    [
+     "Und",
+     28.89,
+     29.128
+    ],
+    [
+     "klar:",
+     29.128,
+     29.39
+    ],
+    [
+     "Verstehen",
+     29.81,
+     30.431
+    ],
+    [
+     "muss",
+     30.431,
+     30.659
+    ],
+    [
+     "man",
+     30.659,
+     30.866
+    ],
+    [
+     "den",
+     30.866,
+     31.073
+    ],
+    [
+     "Text",
+     31.073,
+     31.302
+    ],
+    [
+     "trotzdem",
+     31.302,
+     31.759
+    ],
+    [
+     "selbst.",
+     31.759,
+     32.03
+    ]
+   ]
+  },
+  {
+   "id": "github",
+   "start": 32.55,
+   "end": 39.34,
+   "vs": 32.77,
+   "ve": 37.32,
+   "text": "Der Skill ist kostenlos auf GitHub. Wenn er euch gefällt, lasst mir einen Stern da!",
+   "wav": "/tmp/claude-0/s/298263313523/scratchpad/vid/voice/line_7.wav",
+   "words": [
+    [
+     "Der",
+     32.8,
+     32.997
+    ],
+    [
+     "Skill",
+     32.997,
+     33.234
+    ],
+    [
+     "ist",
+     33.234,
+     33.43
+    ],
+    [
+     "kostenlos",
+     33.43,
+     34.02
+    ],
+    [
+     "auf",
+     34.02,
+     34.217
+    ],
+    [
+     "GitHub.",
+     34.217,
+     34.61
+    ],
+    [
+     "Wenn",
+     35.15,
+     35.343
+    ],
+    [
+     "er",
+     35.343,
+     35.5
+    ],
+    [
+     "euch",
+     35.5,
+     35.692
+    ],
+    [
+     "gefällt,",
+     35.692,
+     36.06
+    ],
+    [
+     "lasst",
+     36.17,
+     36.384
+    ],
+    [
+     "mir",
+     36.384,
+     36.561
+    ],
+    [
+     "einen",
+     36.561,
+     36.897
+    ],
+    [
+     "Stern",
+     36.897,
+     37.111
+    ],
+    [
+     "da!",
+     37.111,
+     37.27
+    ]
+   ]
+  }
+ ]
+}
