@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo 'Reminder: for any codebase question (architecture, file relationships, where something lives), invoke the graphify:graphify skill first.'"
+          }
+        ]
+      }
+    ]
+  }
+}
