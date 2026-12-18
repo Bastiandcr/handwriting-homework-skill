@@ -1,0 +1,5 @@
+So installierst du den Skill (kostenlos, 3 Schritte):
+1. Auf GitHub (Link im Profil) auf den grünen Button "Code" und dann "Download ZIP" tippen.
+2. In der Claude-App: Einstellungen > Fähigkeiten > Skills und die ganze ZIP-Datei hochladen (nicht entpacken).
+3. Claude ein Foto einer Seite schicken, die du von Hand geschrieben hast, und dazu die Aufgabe.
+Gefällt er dir? Ein ⭐ auf GitHub hilft anderen, ihn zu finden.
