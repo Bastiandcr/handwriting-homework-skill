@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<title>v6 steps: sponge, Schritt 1-3 (17.90-36.60 s)</title>
+<style>
+@font-face{font-family:IDB;src:url('file:///usr/share/fonts/opentype/inter/InterDisplay-Black.otf')}
+@font-face{font-family:IDX;src:url('file:///usr/share/fonts/opentype/inter/InterDisplay-ExtraBold.otf')}
+@font-face{font-family:IDS;src:url('file:///usr/share/fonts/opentype/inter/InterDisplay-SemiBold.otf')}
+@font-face{font-family:IDM;src:url('file:///usr/share/fonts/opentype/inter/InterDisplay-Medium.otf')}
+@font-face{font-family:Kalam;src:url(../kalam-700.woff2) format('woff2');font-weight:700}
+@font-face{font-family:Emo;src:url('file:///usr/share/fonts/truetype/noto/NotoColorEmoji.ttf')}
+:root{--board:#2E4A3E;--chalk:#EEF1EA;--paper:#FDFDFB;--yel:#F7D94C;--red:#E8413A;--ink:#1B1B1F;--blue:#1D3FB0}
+html,body{margin:0;background:#000;width:1080px;height:1920px;overflow:hidden}
+#stage{position:absolute;left:0;top:0;width:1080px;height:1920px;overflow:hidden;font-family:IDS,Emo;color:#fff}
+.abs{position:absolute;left:0;top:0}
+.scene{position:absolute;left:0;top:0;width:1080px;height:1920px}
+#bg{position:absolute;left:-160px;top:-60px;width:1400px;height:2040px;background:url(../board.png) center/cover}
+#vig{position:absolute;inset:0;background:radial-gradient(ellipse 80% 60% at 50% 45%,rgba(0,0,0,0) 40%,rgba(5,12,9,.55) 100%)}
+/* label */
+#label{position:absolute;left:0;top:118px;width:1080px;height:100px;display:flex;justify-content:center}
+#label .pill{position:relative;height:96px;padding:0 36px;border-radius:22px;background:var(--yel);color:#1B1B18;font-family:IDB;font-size:62px;letter-spacing:-1px;display:flex;align-items:center;box-shadow:0 14px 34px rgba(0,0,0,.35)}
+#label .num{position:relative;display:inline-block;width:42px;height:96px;overflow:hidden;margin-left:16px}
+#label .num span{position:absolute;left:0;top:0;width:42px;height:96px;line-height:96px;text-align:center}
+.sub{position:absolute;left:40px;top:236px;width:1000px;text-align:center;font-family:IDS;font-size:52px;color:var(--chalk);letter-spacing:-.5px;text-shadow:0 4px 18px rgba(0,0,0,.4)}
+/* sponge scene */
+#wood{position:absolute;left:0;top:0;width:1080px;height:1920px;background:
+  repeating-linear-gradient(180deg,rgba(0,0,0,0) 0 230px,rgba(60,38,22,.35) 230px 234px),
+  linear-gradient(180deg,#B98A5E,#8C6544 60%,#5B4636)}
+#boardL{position:absolute;left:0;top:0;width:1080px;height:1920px;background:url(../board.png) center/cover;overflow:hidden}
+#boardCam{position:absolute;inset:0;transform-origin:540px 820px}
+#oldC,#wetC{position:absolute;left:0;top:0}
+.smearOld{position:absolute;opacity:.09}
+.chalk{position:absolute;left:0;top:0;font-family:Kalam;font-weight:700;color:var(--chalk);white-space:nowrap;
+  -webkit-mask-image:url(../chalkmask.png);-webkit-mask-size:420px 420px;text-shadow:0 0 2px rgba(238,241,234,.35)}
+.chalk .w{display:inline-block;margin-right:.26em}
+.chalk .w.y{color:var(--yel);text-shadow:0 0 2px rgba(247,217,76,.35)}
+#stick{position:absolute;left:0;top:0;width:118px;height:30px;border-radius:7px;background:linear-gradient(180deg,#FBFBF7,#D9DBD3);box-shadow:0 8px 14px rgba(0,0,0,.4);transform-origin:0 50%}
+#sponge{position:absolute;left:0;top:0;width:330px;height:160px}
+#sponge .foam{position:absolute;left:0;top:0;width:330px;height:118px;border-radius:30px 30px 14px 14px;
+  background:radial-gradient(circle at 20% 30%,rgba(150,110,10,.35) 0 5px,transparent 6px),radial-gradient(circle at 70% 55%,rgba(150,110,10,.3) 0 6px,transparent 7px),
+  radial-gradient(circle at 45% 70%,rgba(150,110,10,.28) 0 4px,transparent 5px),radial-gradient(circle at 85% 25%,rgba(150,110,10,.3) 0 4px,transparent 5px),
+  radial-gradient(circle at 33% 52%,rgba(150,110,10,.22) 0 3px,transparent 4px),linear-gradient(180deg,#FBE27A,#F7D94C 55%,#D9B92E);
+  box-shadow:0 22px 40px rgba(0,0,0,.45)}
+#sponge .felt{position:absolute;left:6px;top:110px;width:318px;height:44px;border-radius:6px 6px 16px 16px;background:linear-gradient(180deg,#5A5A52,#3C3C36)}
+/* cards */
+.card{position:absolute;background:#FAF8F3;border-radius:44px;overflow:hidden;color:#1F1E1D;box-shadow:0 40px 90px rgba(0,0,0,.55)}
+.bar{position:absolute;left:0;top:0;width:100%;height:118px;border-bottom:2px solid #ECE8DF;display:flex;align-items:center;padding-left:40px;font-family:IDS;font-size:44px;gap:18px;box-sizing:border-box}
+.logo{width:60px;height:60px;border-radius:16px;background:#1B1B18;color:#fff;display:flex;align-items:center;justify-content:center;font-family:IDB;font-size:42px}
+.inputbar{position:absolute;left:30px;top:1010px;width:860px;height:120px;border-radius:60px;background:#fff;box-shadow:0 2px 0 #E4DFD3,0 0 0 2px #E8E3D8 inset;display:flex;align-items:center;padding:0 20px;box-sizing:border-box;font-family:IDM;font-size:38px;color:#9A968C}
+.plus{width:80px;height:80px;border-radius:50%;background:#F0ECE3;color:#55524B;display:flex;align-items:center;justify-content:center;font-family:IDS;font-size:56px;margin-right:20px}
+.send{position:absolute;right:20px;top:20px;width:80px;height:80px;border-radius:50%;background:#1B1B18;color:#fff;display:flex;align-items:center;justify-content:center;font-family:IDB;font-size:44px}
+.photo{position:absolute;left:0;top:0;width:880px;padding:10px;box-sizing:border-box;background:#fff;border-radius:20px;box-shadow:0 14px 36px rgba(0,0,0,.25);transform-origin:0 0}
+.photo img{display:block;width:860px;border-radius:10px}
+.bubble{position:absolute;border-radius:32px;font-family:IDM,Emo;font-size:40px;line-height:1.32;padding:22px 30px}
+.dot{position:absolute;width:20px;height:20px;border-radius:50%;background:#B9B3A6}
+.hand{position:absolute;left:0;top:0;font-family:Emo;font-size:130px;line-height:1;filter:drop-shadow(0 10px 14px rgba(0,0,0,.35))}
+.ring{position:absolute;left:0;top:0;border-radius:50%;border:7px solid var(--yel)}
+/* S2 */
+.pcard{position:absolute;left:40px;top:340px;width:1000px;padding:14px;box-sizing:border-box;background:#fff;border-radius:24px;box-shadow:0 30px 70px rgba(0,0,0,.45)}
+.pclip{position:relative;width:972px;height:195px;overflow:hidden;border-radius:12px}
+.pclip img{display:block;width:972px}
+.hole{position:absolute;background:#fff;border-radius:3px;box-shadow:inset 0 0 0 2px rgba(0,0,0,.08),inset 0 2px 5px rgba(0,0,0,.18)}
+.lbox{position:absolute;border:3px solid var(--yel);border-radius:5px;box-shadow:0 0 12px rgba(247,217,76,.9)}
+#beam{position:absolute;top:0;width:8px;height:195px;background:var(--yel);box-shadow:0 0 30px 10px rgba(247,217,76,.7)}
+.cell{position:absolute;width:420px;height:180px;background:#fff;border-radius:26px;box-shadow:0 16px 36px rgba(0,0,0,.35)}
+.chip{position:absolute;left:18px;top:44px;width:92px;height:92px;border-radius:22px;background:var(--yel);color:#1B1B18;font-family:IDB;font-size:56px;display:flex;align-items:center;justify-content:center}
+.letter{position:absolute;left:0;top:0;transform-origin:0 0}
+#dim{position:absolute;inset:0;background:#08100C;opacity:0}
+#stamp{position:absolute;left:0;top:0;white-space:nowrap;font-family:IDB;font-size:150px;line-height:1;letter-spacing:2px;color:var(--red);border:16px solid var(--red);border-radius:30px;padding:22px 44px 18px;
+  -webkit-mask-image:url(../chalkmask.png);-webkit-mask-size:700px 700px;transform-origin:50% 50%}
+.burst{position:absolute;left:0;top:0;width:60px;height:12px;border-radius:6px;background:var(--red);transform-origin:0 50%}
+.qhead{position:absolute;left:40px;top:150px;display:flex;align-items:center;gap:20px;font-family:IDS;font-size:46px}
+.topic{position:absolute;left:40px;top:250px;width:880px;box-sizing:border-box;background:#F1ECE2;border-radius:26px;padding:20px 28px}
+.qlab{font-family:IDB;font-size:28px;letter-spacing:2px;color:#8A857A;margin-bottom:10px}
+.topic .tx{font-family:IDS;font-size:40px;line-height:1.25;color:#1F1E1D}
+.qrow{position:absolute;left:40px;width:880px}
+.opt{display:inline-block;margin-right:16px;padding:16px 30px;border-radius:40px;font-family:IDS,Emo;font-size:40px;background:#fff;border:3px solid #DDD6C8;color:#1F1E1D;transform-origin:50% 50%}
+.opt.sel{background:var(--yel);border-color:var(--yel);color:#1B1B18}
+.go{position:absolute;left:40px;top:1036px;width:880px;height:88px;border-radius:44px;display:flex;align-items:center;justify-content:center;font-family:IDS;font-size:40px;color:#fff;background:#CFC9BC}
+/* S3 */
+#tab{position:absolute;left:50px;top:330px;width:980px;height:1180px;border-radius:58px;background:#141417;box-shadow:0 40px 90px rgba(0,0,0,.6),0 0 0 3px #2E2E35 inset;transform-origin:0 0}
+#tscr{position:absolute;left:18px;top:18px;width:944px;height:1144px;border-radius:40px;background:#E9E9E5;overflow:hidden}
+.tbar{position:absolute;left:0;top:0;width:944px;height:96px;background:#fff;border-bottom:2px solid #E2E2DE;font-family:IDS;font-size:30px;color:#333}
+.tbar .ttl{position:absolute;left:30px;top:30px}
+.sw{position:absolute;top:22px;width:52px;height:52px;border-radius:50%}
+#swring{position:absolute;top:14px;width:60px;height:60px;border-radius:50%;border:4px solid #8E8E93}
+.pen{position:absolute;top:24px;width:20px;height:50px;border-radius:5px 5px 2px 2px;background:#333}
+#page{position:absolute;left:112px;top:111px;width:1000px;height:1414px;transform-origin:0 0;background-color:var(--paper);
+  background-image:repeating-linear-gradient(180deg,transparent 0 77px,#C9D3E0 77px 79px);background-position:0 137px;background-repeat:no-repeat;background-size:1000px 1260px;box-shadow:0 6px 24px rgba(0,0,0,.18)}
+.inkL{position:absolute;left:0;height:110px;background-size:1000px 1414px;background-repeat:no-repeat}
+#pencil{position:absolute;left:0;top:0;width:0;height:0}
+#pencil .body{position:absolute;left:-11px;top:-300px;width:22px;height:270px;border-radius:11px 11px 3px 3px;background:linear-gradient(90deg,#E8E8E8,#FFF 40%,#D5D5D5)}
+#pencil .tip{position:absolute;left:-11px;top:-32px;width:0;height:0;border-left:11px solid transparent;border-right:11px solid transparent;border-top:32px solid #CFCFCF}
+#pencil .nib{position:absolute;left:-3px;top:-8px;width:6px;height:8px;border-radius:2px;background:var(--blue)}
+.tpill{position:absolute;padding:10px 24px;border-radius:30px;font-family:IDS;font-size:28px;white-space:nowrap}
+#gbar{position:absolute;left:0;top:0;width:1080px;height:92px;background:rgba(255,255,255,.94);border-bottom:2px solid #E2E2DE;color:#333;font-family:IDS;font-size:32px}
+#meta{position:absolute;left:40px;top:116px;padding:12px 26px;border-radius:30px;background:var(--board);color:var(--chalk);font-family:IDS;font-size:34px;white-space:nowrap;box-shadow:0 8px 20px rgba(0,0,0,.25)}
+#cuDim{position:absolute;inset:0;background:#F4F2EC;opacity:0}
+.tile{position:absolute;width:400px;height:420px;border-radius:30px;overflow:hidden;box-shadow:0 24px 50px rgba(0,0,0,.28)}
+.tile .ln{position:absolute;left:0;top:350px;width:100%;height:3px}
+.tile img{position:absolute}
+.clab{position:absolute;top:322px;width:400px;text-align:center;font-family:IDB;font-size:52px;color:#1F1E1D}
+#inkdot{position:absolute;width:30px;height:30px;border-radius:50%;background:var(--blue)}
+</style></head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <filter id="mbx" x="-20%" y="-5%" width="140%" height="110%"><feGaussianBlur id="mbxs" stdDeviation="0 0"/></filter>
+  <filter id="mby" x="-5%" y="-20%" width="110%" height="140%"><feGaussianBlur id="mbys" stdDeviation="0 0"/></filter>
+</svg>
+<div id="stage">
+  <div id="bgwrap" class="abs" style="width:1080px;height:1920px"><div id="bg"></div><div id="vig"></div></div>
+
+  <!-- SPONGE 17.90-21.90 -->
+  <div id="sSponge" class="scene">
+    <div id="tilt" class="abs" style="width:1080px;height:1920px">
+      <div id="wood"></div>
+      <div id="boardL"><div id="boardCam">
+        <img class="smearOld" src="../smear.png" style="left:-160px;top:330px;width:1400px;transform:rotate(-3deg)">
+        <img class="smearOld" src="../smear.png" style="left:-200px;top:1180px;width:1400px;transform:rotate(4deg) scaleX(-1)">
+        <canvas id="wetC" width="1080" height="1920"></canvas>
+        <canvas id="oldC" width="1080" height="1920"></canvas>
+        <div id="chalkWrap" class="abs"></div>
+        <div id="stick"></div>
+        <div id="sponge"><div class="felt"></div><div class="foam"></div></div>
+      </div></div>
+    </div>
+  </div>
+
+  <!-- S1 21.90-25.30 -->
+  <div id="s1" class="scene">
+    <div class="sub" id="sub1">Alte Heftseite hochladen</div>
+    <div id="s1cam" class="abs" style="width:1080px;height:1920px;transform-origin:540px 900px">
+      <div class="card" id="phone" style="left:60px;top:340px;width:960px;height:1160px">
+        <div class="bar"><div class="logo">✳</div><span>Claude</span></div>
+        <div class="bubble" id="ub" style="background:#EFE8DC;white-space:nowrap">Eine alte Seite aus meinem Heft</div>
+        <div class="logo" id="av" style="position:absolute;left:40px;top:0;width:62px;height:62px"></div>
+        <div class="dot" id="d0"></div><div class="dot" id="d1"></div><div class="dot" id="d2"></div>
+        <div class="bubble" id="cb" style="width:740px;padding:0;left:124px;top:0;background:transparent"></div>
+        <div class="photo" id="photo"><img src="../heft_crop.png"><div id="prog" style="position:absolute;left:10px;bottom:10px;height:10px;border-radius:5px;background:#1B1B18"></div></div>
+        <div class="inputbar"><div class="plus" id="plus">+</div><span>Schreib Claude …</span><div class="send" id="send">↑</div></div>
+        <div class="ring" id="ring1"></div>
+        <div class="hand" id="hand1">👆</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- S2 25.30-30.85 -->
+  <div id="s2" class="scene">
+    <div class="sub" id="sub2a">Buchstaben ausschneiden</div>
+    <div class="sub" id="sub2b">Claude fragt nach</div>
+    <div id="s2cam" class="abs" style="width:1080px;height:1920px;transform-origin:540px 900px">
+      <div id="partA" class="abs" style="width:1080px;height:1920px">
+        <div class="pcard" id="pcard"><div class="pclip" id="pclip"><img src="../heft_crop.png"><div id="beam"></div></div></div>
+        <div id="cells" class="abs"></div>
+        <div id="lets" class="abs"></div>
+        <div id="dim"></div>
+        <div id="bursts" class="abs"></div>
+        <div id="stamp">KEIN FONT</div>
+      </div>
+      <div id="partB" class="abs" style="width:1080px;height:1920px">
+        <div class="card" id="qcard" style="left:60px;top:340px;width:960px;height:1160px">
+          <div class="bar"><div class="logo">✳</div><span>Claude</span></div>
+          <div class="qhead"><span>Was soll ich schreiben?</span></div>
+          <div class="topic"><div class="qlab">THEMA</div><div class="tx">Erörterung: Ist Richter Adam<br>eine komische Figur?</div></div>
+          <div id="qrows"></div>
+          <div class="go" id="go">Seite schreiben  →</div>
+          <div class="ring" id="ring2"></div>
+          <div class="hand" id="hand2">👆</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- S3 30.85-36.60 -->
+  <div id="s3" class="scene">
+    <div class="sub" id="sub3">Fertige Seite in Goodnotes</div>
+    <div id="paperBG" class="abs" style="width:1080px;height:1920px;background:var(--paper);opacity:0"></div>
+    <div id="s3cam" class="abs" style="width:1080px;height:1920px;transform-origin:540px 760px">
+      <div id="tab"><div id="tscr">
+        <div class="tbar"><span class="ttl">‹  Deutsch · Hausaufgabe</span>
+          <div class="pen" style="left:610px"></div>
+          <div class="sw" style="left:690px;background:#1B1B1F"></div>
+          <div class="sw" style="left:770px;background:#1D3FB0"></div>
+          <div class="sw" style="left:850px;background:#6A3FB0"></div>
+          <div id="swring"></div>
+        </div>
+        <div id="page"></div>
+        <div class="tpill" id="tl" style="left:24px;top:116px;background:rgba(27,27,24,.82);color:#fff">▶▶ Zeitraffer</div>
+        <div class="tpill" id="inkpop" style="left:640px;top:104px;background:#fff;color:#1F1E1D;box-shadow:0 10px 26px rgba(0,0,0,.22)">Tinte: <span style="color:#1D3FB0">Blau</span></div>
+        <div class="ring" id="ring3"></div>
+        <div class="hand" id="hand3">👆</div>
+      </div></div>
+      <div id="pencil"><div class="body"></div><div class="tip"></div><div class="nib"></div></div>
+    </div>
+    <div id="gbar"><span style="position:absolute;left:34px;top:26px">‹  Deutsch · Hausaufgabe</span><span style="position:absolute;right:40px;top:26px;color:#8E8E93">1 / 1</span></div>
+    <div id="meta">Deutsch · Klasse 10 · 1 Seite</div>
+    <div id="cuDim"></div>
+    <div id="cu" class="abs" style="width:1080px;height:1920px;transform-origin:540px 800px">
+      <div class="clab" id="labH" style="left:100px">Heft</div>
+      <div class="clab" id="labG" style="left:530px">generiert</div>
+      <div id="inkdot"></div>
+      <div class="tile" id="tHe" style="left:100px;top:410px;background:#F6F4EE"><div class="ln" style="background:#D3D3CF"></div></div>
+      <div class="tile" id="tGe" style="left:530px;top:410px;background:var(--paper)"><div class="ln" style="background:#C9D3E0"></div></div>
+      <div class="tile" id="tHh" style="left:100px;top:860px;background:#F6F4EE"><div class="ln" style="background:#D3D3CF"></div></div>
+      <div class="tile" id="tGh" style="left:530px;top:860px;background:var(--paper)"><div class="ln" style="background:#C9D3E0"></div></div>
+    </div>
+  </div>
+
+  <div id="label"><div class="pill">Schritt<span class="num"><span id="nA">1</span><span id="nB">2</span></span></div></div>
+</div>
+
+<script src="sa/steps_data.js"></script>
+<script>
+// ---------------------------------------------------------------- helpers (render is a pure function of t)
+const $ = id => document.getElementById(id);
+const mk = (tag, cls, parent, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; if (parent) parent.appendChild(e); return e; };
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, k) => a + (b - a) * k;
+const prog = (t, a, d) => clamp((t - a) / d);
+const eo = k => 1 - Math.pow(1 - k, 3), eo5 = k => 1 - Math.pow(1 - k, 5), ei = k => k * k * k;
+const eio = k => k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+const eback = (k, s = 1.7) => 1 + (s + 1) * Math.pow(k - 1, 3) + s * Math.pow(k - 1, 2);
+const spring = (d, w = 18, z = 7) => d <= 0 ? 0 : 1 - Math.exp(-z * d) * Math.cos(w * d);
+const tf = (el, o) => { el.style.transform = `translate(${(o.x || 0).toFixed(2)}px,${(o.y || 0).toFixed(2)}px) rotate(${(o.r || 0).toFixed(2)}deg) scale(${(o.s ?? 1).toFixed(4)})`; if (o.o != null) el.style.opacity = clamp(o.o).toFixed(3); };
+const show = (el, v) => { el.style.display = v ? '' : 'none'; };
+const press = (t, tt) => { const d = t - tt; return (d > -0.07 && d < 0.17) ? 1 - 0.14 * Math.sin(clamp((d + 0.07) / 0.24) * Math.PI) : 1; };
+// fingertip of the 👆 glyph sits ~ (0.40, 0.04) of its 130 px box
+const handAt = (el, x, y, s = 1, o = 1) => tf(el, { x: x - 52, y: y - 6, s, o, r: -8 });
+const ripple = (el, t, tt, x, y) => { const d = t - tt; if (d < 0 || d > 0.45) { el.style.opacity = 0; return; } const k = eo(d / 0.45), r = 20 + 80 * k; el.style.width = el.style.height = (2 * r) + 'px'; tf(el, { x: x - r, y: y - r, o: 1 - k }); };
+
+// ---------------------------------------------------------------- timeline (absolute seconds)
+const B1 = 21.90, B2 = 25.30, B3 = 30.85, END = 36.60;
+// voice: anders_t at 17.95 (voice6/timing.json), v1 line_2/3/4 at 22.00/25.40/30.90
+const ANDERS = 17.95, CHALK_WORDS = [['Ich', 1.66], ['hab', 1.84], ['Claude', 2.02], ['meine', 2.38], ['echte', 2.74], ['Schrift', 3.10], ['beigebracht.', 3.28, 3.82]];
+const T_STAMP = 28.26;                       // "kein" (line_3 2.86 s)
+const WHIP = 0.30;                           // whip-slide length, centred on the boundary
+const whipP = (t, b) => eio(prog(t, b - WHIP / 2, WHIP));
+
+let D = null; // measured layout
+
+function build() {
+  // chalk sentence: 4 lines, "echte Schrift" in yellow
+  const lines = [['Ich', 'hab', 'Claude'], ['meine', 'echte'], ['Schrift'], ['beigebracht.']];
+  const cw = $('chalkWrap'); D = { words: [] };
+  lines.forEach((ln, li) => {
+    const d = mk('div', 'chalk', cw); d.style.fontSize = '136px';
+    ln.forEach(w => { const s = mk('span', 'w' + ((w === 'echte' || w === 'Schrift') ? ' y' : ''), d, w); D.words.push({ el: s, line: d, li }); });
+  });
+  D.lines = [...cw.children];
+  // S2 cells + letters
+  const order = ['e', 'h', 'r', 's', 't', 'a'], PS = 972 / 1672, SC = 2.8;
+  D.cells = []; D.lets = [];
+  let gstart = 26.50; const gaps = [0.20, 0.17, 0.15, 0.13, 0.12];
+  order.forEach((k, gi) => {
+    const col = gi % 2, row = Math.floor(gi / 2), cx = col ? 500 : 40, cy = 600 + row * 205;
+    const cell = mk('div', 'cell', $('cells')); cell.style.left = cx + 'px'; cell.style.top = cy + 'px'; mk('div', 'chip', cell, k);
+    D.cells.push({ el: cell, i: gi });
+    let x = cx + 124;
+    LET[k].slice(0, 3).forEach((L, j) => {
+      const im = mk('img', 'letter', $('lets')); im.src = 'sa/letters/' + L.f; im.style.width = L.w + 'px'; im.style.height = L.h + 'px';
+      const hole = mk('div', 'hole', $('pclip')); hole.style.cssText += `left:${L.x * PS}px;top:${L.y * PS}px;width:${L.w * PS}px;height:${L.h * PS}px`;
+      const box = mk('div', 'lbox', $('pclip')); box.style.cssText += `left:${L.x * PS - 3}px;top:${L.y * PS - 3}px;width:${L.w * PS + 6}px;height:${L.h * PS + 6}px`;
+      const t0 = gstart + j * 0.05;
+      D.lets.push({ im, hole, box, sx: 54 + L.x * PS, sy: 354 + L.y * PS, s0: PS, tx: x, ty: cy + 150 - L.h * SC, s1: SC, seen: 25.55 + 0.85 * ((L.x + L.w / 2) / 1672), t0, n: D.lets.length });
+      x += L.w * SC + 12;
+    });
+    gstart += gaps[gi] || 0;
+  });
+  for (let i = 0; i < 12; i++) { const b = mk('div', 'burst', $('bursts')); }
+  // S2 questions
+  const Q = [['FACH', ['Deutsch', 'Englisch', 'Biologie'], 0], ['KLASSE', ['8', '10', '12'], 1], ['STIL', ['ordentlich', 'locker', 'schnell'], 0], ['LÄNGE', ['1 Seite', '2 Seiten'], 0]];
+  D.qs = Q.map(([lab, opts, sel], qi) => { const r = mk('div', 'qrow', $('qrows')); r.style.top = (470 + qi * 140) + 'px'; mk('div', 'qlab', r, lab);
+    const os = opts.map(o => mk('span', 'opt', r, o)); return { el: r, os, sel, txt: opts[sel] }; });
+  D.taps = [29.55, 29.82, 30.09, 30.36];
+  // S3 page ink lines (time-lapse) from page.json
+  const P = PAGE; D.ink = [];
+  let tot = 0; P.lines.forEach(l => tot += (l.x1 - l.x0) + 90);
+  let acc = 0; const W0 = 31.42, W1 = 32.98;
+  P.lines.forEach(l => { const top = P.y0 + l.k * P.pitch - 80;
+    const d = mk('div', 'inkL', $('page')); d.style.top = top + 'px'; d.style.backgroundImage = 'url(sa/page_blue.png)'; d.style.backgroundPosition = `0 ${-top}px`;
+    const a = W0 + (W1 - W0) * acc / tot; acc += (l.x1 - l.x0) + 90; const b = W0 + (W1 - W0) * (acc - 90) / tot;
+    D.ink.push({ el: d, l, a, b, top, y: P.y0 + l.k * P.pitch }); });
+  // close-up letters
+  const F = 7 / 8; // 8x upscaled png, shown at 7 css px per source px
+  [['tHe', 'eh_heft_e'], ['tGe', 'eh_gen_e'], ['tHh', 'eh_heft_h'], ['tGh', 'eh_gen_h']].forEach(([id, f]) => {
+    const [w, h] = P.eh[f.slice(3)]; const im = mk('img', '', $(id)); im.src = 'sa/' + f + '.png';
+    im.style.width = (w * F) + 'px'; im.style.height = (h * F) + 'px'; im.style.left = (200 - w * F / 2) + 'px'; im.style.top = (350 + 30 - h * F) + 'px'; });
+}
+
+function measure() {
+  // chalk lines: centre each, slight upward tilt; record word boxes in board coords
+  const ys = [430, 610, 790, 970];
+  D.lines.forEach((l, i) => { const w = l.offsetWidth; l.style.transform = `translate(${540 - w / 2 + (i % 2 ? 14 : -10)}px, ${ys[i]}px) rotate(-2.5deg)`; l._x = 540 - w / 2 + (i % 2 ? 14 : -10); l._y = ys[i]; });
+  D.words.forEach((w, i) => { w.x = w.line._x + w.el.offsetLeft; w.y = w.line._y + 105; w.w = w.el.offsetWidth; w.t0 = ANDERS + CHALK_WORDS[i][1] - 0.05;
+    const nxt = i + 1 < CHALK_WORDS.length ? ANDERS + CHALK_WORDS[i + 1][1] - 0.05 : ANDERS + 3.82; w.t1 = Math.min(nxt - 0.02, w.t0 + Math.max(0.24, w.el.textContent.length * 0.05)); });
+  { const r = document.createRange(); r.selectNodeContents($('labG')); D.labGw = r.getBoundingClientRect().width; }
+  D.qs.forEach((q, i) => { const o = q.os[q.sel]; q.tx = 40 + o.offsetLeft + o.offsetWidth / 2; q.ty = 470 + i * 140 + o.offsetTop + o.offsetHeight / 2; });
+}
+
+// ---------------------------------------------------------------- SPONGE (17.90-21.90)
+const SP = [[18.14, 1260, 470], [18.28, 880, 520], [18.50, 150, 560], [18.60, 130, 690], [18.84, 940, 730], [18.94, 960, 860], [19.17, 140, 900], [19.38, -300, 1010]];
+function spongeAt(t) {
+  if (t <= SP[0][0]) return { x: SP[0][1], y: SP[0][2], vx: -1, vy: 0 };
+  if (t >= SP[SP.length - 1][0]) { const p = SP[SP.length - 1]; return { x: p[1], y: p[2], vx: -1, vy: 0 }; }
+  let i = 0; while (t > SP[i + 1][0]) i++;
+  const P = k => SP[clamp(k, 0, SP.length - 1)], u = (t - SP[i][0]) / (SP[i + 1][0] - SP[i][0]);
+  const p0 = P(i - 1), p1 = P(i), p2 = P(i + 1), p3 = P(i + 2);
+  const cr = (a, b, c, d) => 0.5 * ((2 * b) + (-a + c) * u + (2 * a - 5 * b + 4 * c - d) * u * u + (-a + 3 * b - 3 * c + d) * u * u * u);
+  const dr = (a, b, c, d) => 0.5 * ((-a + c) + 2 * (2 * a - 5 * b + 4 * c - d) * u + 3 * (-a + 3 * b - 3 * c + d) * u * u);
+  return { x: cr(p0[1], p1[1], p2[1], p3[1]), y: cr(p0[2], p1[2], p2[2], p3[2]), vx: dr(p0[1], p1[1], p2[1], p3[1]), vy: dr(p0[2], p1[2], p2[2], p3[2]) };
+}
+function drawBoard(t) {
+  const oc = $('oldC').getContext('2d'), wc = $('wetC').getContext('2d');
+  oc.setTransform(1, 0, 0, 1, 0, 0); oc.clearRect(0, 0, 1080, 1920); wc.clearRect(0, 0, 1080, 1920);
+  // yesterday's lesson, still on the board
+  oc.save(); oc.translate(540, 700); oc.rotate(-0.035); oc.fillStyle = 'rgba(238,241,234,.62)'; oc.textAlign = 'center';
+  oc.font = '700 96px Kalam'; oc.fillText('Erörterung:', -40, -120);
+  oc.font = '700 84px Kalam'; oc.fillText('Ist Richter Adam eine', 10, 10); oc.fillText('komische Figur?', -20, 130);
+  oc.strokeStyle = 'rgba(238,241,234,.5)'; oc.lineWidth = 7; oc.lineCap = 'round'; oc.beginPath(); oc.moveTo(-300, -95); oc.quadraticCurveTo(-40, -82, 220, -100); oc.stroke();
+  oc.restore();
+  if (t < SP[0][0]) return;
+  const tEnd = Math.min(t, SP[SP.length - 1][0]);
+  oc.globalCompositeOperation = 'destination-out';
+  for (let ts = SP[0][0]; ts <= tEnd + 1e-6; ts += 1 / 150) {
+    const p = spongeAt(ts), ang = Math.atan2(p.vy, p.vx), r = -0.17 + 0.05 * Math.sin(ang);
+    oc.save(); oc.translate(p.x, p.y); oc.rotate(r); oc.fillStyle = 'rgba(0,0,0,.9)'; oc.fillRect(-170, -70, 340, 150); oc.restore();
+  }
+  // wet trail behind the sponge: the path stroked in short chunks, each drying with its age
+  wc.filter = 'blur(10px)'; wc.lineWidth = 132; wc.lineCap = 'butt'; wc.lineJoin = 'round';
+  for (let c0 = SP[0][0]; c0 < tEnd; c0 += 0.06) {
+    const c1 = Math.min(c0 + 0.065, tEnd), a = 0.13 * Math.exp(-(t - (c0 + c1) / 2) / 1.1);
+    if (a < 0.004) continue;
+    wc.beginPath(); for (let ts = c0, f = 1; ts <= c1 + 1e-6; ts += 1 / 150, f = 0) { const p = spongeAt(ts); f ? wc.moveTo(p.x, p.y) : wc.lineTo(p.x, p.y); }
+    wc.strokeStyle = `rgba(6,16,12,${a.toFixed(3)})`; wc.stroke();
+  }
+  wc.filter = 'none';
+  oc.globalCompositeOperation = 'source-over';
+}
+function renderSponge(t) {
+  // whip-tilt up from the classroom desk onto the board
+  const k = eo5(prog(t, 17.90, 0.36));
+  const by = lerp(-1560, 0, k);
+  $('boardL').style.transform = `translateY(${by.toFixed(1)}px)`;
+  $('wood').style.transform = `translateY(${(by + 1920).toFixed(1)}px)`;
+  const vb = 40 * (1 - prog(t, 17.90, 0.30));
+  $('mbys').setAttribute('stdDeviation', `0 ${vb.toFixed(1)}`);
+  $('tilt').style.filter = vb > 0.3 ? 'url(#mby)' : 'none';
+  $('boardCam').style.transform = `scale(${(1 + 0.05 * eio(prog(t, 18.1, 3.8))).toFixed(4)})`;
+  drawBoard(t);
+  // sponge
+  const sp = spongeAt(t), on = t > SP[0][0] - 0.02 && t < SP[SP.length - 1][0];
+  show($('sponge'), on);
+  if (on) { const ang = Math.atan2(sp.vy, sp.vx); $('sponge').style.transform = `translate(${sp.x - 165}px,${sp.y - 80}px) rotate(${(-10 + 3 * Math.sin(ang)).toFixed(2)}deg) scale(1.0)`; }
+  // chalk words
+  let head = null;
+  D.words.forEach(w => {
+    const k = prog(t, w.t0, w.t1 - w.t0);
+    w.el.style.clipPath = `inset(-30px ${(100 - k * 100).toFixed(2)}% -40px -10px)`;
+    w.el.style.visibility = k > 0 ? 'visible' : 'hidden';
+    if (t >= w.t0 && t <= w.t1 + 0.04) head = { x: w.x + w.w * k, y: w.y, li: w.line };
+  });
+  const stick = $('stick'), lastW = D.words[D.words.length - 1];
+  const stOn = t > D.words[0].t0 - 0.25 && t < lastW.t1 + 0.35;
+  show(stick, stOn);
+  if (stOn) {
+    let x, y;
+    if (head) { x = head.x; y = head.y - 26 + 10 * Math.sin(t * 46); }
+    else if (t < D.words[0].t0) { const k = eo(prog(t, D.words[0].t0 - 0.25, 0.25)); x = lerp(1150, D.words[0].x, k); y = lerp(1250, D.words[0].y - 26, k); }
+    else if (t > lastW.t1) { const k = eio(prog(t, lastW.t1, 0.3)); x = lerp(lastW.x + lastW.w, 1200, k); y = lerp(lastW.y - 26, 1300, k); }
+    else { // between words: glide to the next word start
+      const i = D.words.findIndex(w => w.t0 > t), a = D.words[i - 1], b = D.words[i]; const k = eio(prog(t, a.t1, b.t0 - a.t1));
+      x = lerp(a.x + a.w, b.x, k); y = lerp(a.y - 26, b.y - 26, k) - Math.sin(k * Math.PI) * 30; }
+    // rotate(-2.5deg) of the chalk lines around their own origin: approximate by small y shift
+    tf(stick, { x, y, r: -38 });
+  }
+}
+
+// ---------------------------------------------------------------- S1 (21.90-25.30)
+const S1 = { plus: 22.37, send: 23.55 };
+function renderS1(t) {
+  $('s1cam').style.transform = `scale(${(1 + 0.03 * eio(prog(t, B1, B2 - B1))).toFixed(4)})`;
+  const PL = [95, 1070], SE = [834, 1070];
+  // hand (inside the card)
+  const h = $('hand1');
+  let hx = 210, hy = 1210, ho = 0, hs = 1;
+  if (t > 22.08) { const k = eo(prog(t, 22.08, 0.26)); hx = lerp(200, PL[0], k); hy = lerp(1190, PL[1], k); ho = prog(t, 22.08, 0.12); }
+  if (t > S1.send - 0.36) { const k = eio(prog(t, S1.send - 0.36, 0.30)); hx = lerp(PL[0], SE[0], k); hy = lerp(PL[1], SE[1], k) - Math.sin(k * Math.PI) * 40; }
+  if (t > S1.send + 0.18) { const k = ei(prog(t, S1.send + 0.18, 0.30)); hy = lerp(SE[1], SE[1] + 230, k); ho = 1 - k; }
+  hs = press(t, S1.plus) * press(t, S1.send);
+  handAt(h, hx, hy, hs, ho);
+  ripple($('ring1'), t, t < S1.send - 0.1 ? S1.plus : S1.send, ...(t < S1.send - 0.1 ? PL : SE));
+  $('plus').style.transform = `scale(${press(t, S1.plus).toFixed(3)})`;
+  $('send').style.transform = `scale(${press(t, S1.send).toFixed(3)})`;
+  // photo: flies up out of the input bar into the attachment slot, then up into the chat as the sent message
+  const ph = $('photo'), pa = prog(t, 22.47, 0.42), fly = eback(pa, 1.2);
+  let px = lerp(150, 40, fly), py = lerp(1240, 820, fly), pr = lerp(-14, -2, eo(pa)), ps = lerp(0.95, 0.82, eo(pa));
+  const pm = eio(prog(t, S1.send + 0.04, 0.42));
+  px = lerp(px, 40, pm); py = lerp(py, 146, pm); pr = lerp(pr, 0, pm); ps = lerp(ps, 1, pm);
+  tf(ph, { x: px, y: py, r: pr, s: ps, o: prog(t, 22.47, 0.06) });
+  $('prog').style.width = (840 * eo(prog(t, 22.62, 0.62))) + 'px'; $('prog').style.opacity = t < S1.send ? 1 : 0;
+  // user's bubble under the photo
+  const ub = $('ub'), uk = spring(t - S1.send - 0.30, 16, 9);
+  ub.style.transformOrigin = '100% 0';
+  tf(ub, { x: 920 - ub.offsetWidth, y: 368 + (1 - uk) * 24, s: lerp(.8, 1, uk), o: prog(t, S1.send + 0.30, 0.08) });
+  // Claude answers
+  const tA = 24.02, tTxt = 24.36, full = 'Hab sie! Ich schneide jetzt deine echten Buchstaben aus.';
+  const ak = spring(t - tA, 16, 9); tf($('av'), { x: 0, y: 500, s: ak, o: prog(t, tA, 0.05) });
+  [0, 1, 2].forEach(i => { const d = $('d' + i); show(d, t > tA + 0.05 && t < tTxt); tf(d, { x: 128 + i * 32, y: 521 - Math.abs(Math.sin(t * 9 + i * .9)) * 12 }); });
+  const n = Math.floor(clamp((t - tTxt) / 0.72) * full.length); $('cb').textContent = full.slice(0, n);
+  tf($('cb'), { x: 0, y: 504 });
+}
+
+// ---------------------------------------------------------------- S2 (25.30-30.85)
+function renderS2(t) {
+  $('s2cam').style.transform = `scale(${(1 + 0.03 * eio(prog(t, B2, B3 - B2))).toFixed(4)})`;
+  // part A: page, scan, letters fly into their groups, stamp
+  const outA = eio(prog(t, 28.90, 0.20));
+  const shake = t > T_STAMP ? 18 * Math.exp(-(t - T_STAMP) * 8) * Math.sin((t - T_STAMP) * 64) : 0;
+  show($('partA'), t < 29.12);
+  tf($('partA'), { x: shake, y: -300 * outA + shake * 0.5, o: 1 - outA });
+  const bx = prog(t, 25.55, 0.85); $('beam').style.left = (bx * 972 - 4) + 'px'; $('beam').style.opacity = (bx > 0 && bx < 1) ? 1 : 0;
+  D.cells.forEach(c => { const k = eo(prog(t, 26.30 + c.i * 0.045, 0.40)); tf(c.el, { y: (1 - k) * 30, s: lerp(.94, 1, k), o: k }); });
+  D.lets.forEach(L => {
+    const bs = spring(t - L.seen, 20, 9);
+    L.box.style.opacity = (t > L.seen ? 1 : 0) * (1 - prog(t, L.t0 + 0.05, 0.2));
+    L.box.style.transform = `scale(${(0.6 + 0.4 * bs).toFixed(3)})`;
+    L.hole.style.opacity = t > L.t0 ? 1 : 0;
+    const k = prog(t, L.t0, 0.55), e = eo(k);
+    show(L.im, t > L.t0 - 0.01);
+    const x = lerp(L.sx, L.tx, e), y = lerp(L.sy, L.ty, e) - Math.sin(k * Math.PI) * 130, s = lerp(L.s0, L.s1, eback(k, 1.4));
+    tf(L.im, { x, y, s, r: (1 - e) * (L.n % 2 ? 18 : -18) });
+  });
+  // stamp: appears big, winds up, slams at 28.26 with overshoot
+  const st = $('stamp'), sw = st.offsetWidth, sh = st.offsetHeight;
+  let ss = 0, so = 0;
+  if (t >= 28.02) {
+    if (t < 28.13) { const k = eo(prog(t, 28.02, 0.11)); ss = lerp(2.3, 2.55, k); so = k * 0.55; }
+    else if (t < T_STAMP) { const k = ei(prog(t, 28.13, T_STAMP - 28.13)); ss = lerp(2.55, 0.93, k); so = lerp(0.55, 1, k); }
+    else { const d = t - T_STAMP; ss = 1 + (0.93 - 1) * Math.exp(-d * 14) * Math.cos(d * 30); so = 1; }
+  }
+  show(st, t >= 28.02);
+  tf(st, { x: 515 - sw / 2, y: 880 - sh / 2, r: -9, s: ss, o: so });
+  $('dim').style.opacity = (0.42 * prog(t, 28.10, 0.16)).toFixed(3);
+  [...$('bursts').children].forEach((b, i) => { const d = t - T_STAMP, k = eo(prog(d, 0, 0.32)); const a = i / 12 * Math.PI * 2;
+    const R = lerp(300, 470, k), ex = 515 + Math.cos(a) * R * 1.25, ey = 880 + Math.sin(a) * R * 0.62;
+    show(b, d >= 0 && d < 0.32); b.style.width = lerp(70, 20, k) + 'px'; tf(b, { x: ex, y: ey - 6, r: a * 180 / Math.PI, o: 1 - k }); });
+  // subtitles
+  const sa = eio(prog(t, 28.92, 0.16)), sb = eo(prog(t, 29.06, 0.24));
+  tf($('sub2a'), { y: -24 * sa, o: 1 - sa }); tf($('sub2b'), { y: 24 * (1 - sb), o: sb });
+  // part B: Claude asks (card carries its rows), finger taps the answers
+  const inB = eo5(prog(t, 29.00, 0.40));
+  show($('partB'), t > 28.98);
+  tf($('partB'), { y: 420 * (1 - inB), o: prog(t, 29.00, 0.05) });
+  D.qs.forEach((q, i) => q.os.forEach((o, j) => {
+    const on = j === q.sel && t >= D.taps[i]; o.classList.toggle('sel', on);
+    const want = on ? q.os[j]._t || (q.os[j]._t = o.textContent) : (q.os[j]._t || o.textContent);
+    o.textContent = on ? want + ' ✓' : want;
+    const d = t - D.taps[i]; o.style.transform = `scale(${on ? (1 + 0.16 * Math.exp(-d * 8) * Math.cos(d * 26)).toFixed(3) : 1})`; }));
+  const goOn = t >= 30.46, go = $('go'); go.style.background = goOn ? '#1B1B18' : '#CFC9BC';
+  const gd = t - 30.66; go.style.transform = `scale(${(goOn ? 1 + 0.05 * Math.exp(-(t - 30.46) * 7) * Math.sin((t - 30.46) * 22) : 1) * press(t, 30.66)})`;
+  // finger: chip to chip, then the button
+  const h = $('hand2'), pts = D.qs.map(q => [q.tx, q.ty]).concat([[480, 1080]]), taps = D.taps.concat([30.66]);
+  let hx = pts[0][0] + 60, hy = pts[0][1] + 160, ho = prog(t, 29.28, 0.12);
+  { const k = eo(prog(t, 29.28, 0.22)); hx = lerp(pts[0][0] + 60, pts[0][0], k); hy = lerp(pts[0][1] + 160, pts[0][1], k); }
+  for (let i = 1; i < pts.length; i++) { const a = taps[i] - 0.22; if (t > a) { const k = eio(prog(t, a, 0.18)); hx = lerp(pts[i - 1][0], pts[i][0], k); hy = lerp(pts[i - 1][1], pts[i][1], k) - Math.sin(k * Math.PI) * 26; } }
+  let hs = 1; taps.forEach(tt => hs *= press(t, tt));
+  handAt(h, hx, hy, hs, ho);
+  let rt = taps[0], ri = 0; taps.forEach((tt, i) => { if (t >= tt - 0.02) { rt = tt; ri = i; } });
+  ripple($('ring2'), t, rt, pts[ri][0], pts[ri][1]);
+}
+
+// ---------------------------------------------------------------- S3 (30.85-36.60)
+const PS3 = 0.72; // page scale in the tablet
+function renderS3(t) {
+  // tablet -> page fills the screen (33.05) -> close-up of the letters (34.90)
+  const z = eio(prog(t, 33.05, 0.45));
+  const k = lerp(1, 1040 / (1000 * PS3), z), dx = lerp(0, -78 - 50 - 130 * (1040 / 720), z), dy = lerp(0, 30 - 330 - 129 * (1040 / 720), z);
+  $('tab').style.transform = `translate(${(50 + dx).toFixed(2)}px,${(330 + dy).toFixed(2)}px) scale(${k.toFixed(4)})`;
+  $('tab').style.left = '0px'; $('tab').style.top = '0px';
+  $('tab').style.background = z > 0.98 ? 'transparent' : '#141417';
+  $('paperBG').style.opacity = z.toFixed(3);
+  $('tab').style.boxShadow = z > 0.01 ? 'none' : '';
+  const mixc = (a, b) => `rgb(${a.map((v, i) => Math.round(lerp(v, b[i], z))).join(',')})`;
+  $('tscr').style.background = mixc([233, 233, 229], [253, 253, 251]);
+  $('page').style.boxShadow = `0 6px 24px rgba(0,0,0,${(0.18 * (1 - z)).toFixed(3)})`;
+  const push = t < 33.5 ? 1 + 0.025 * eio(prog(t, B3, 33.05 - B3)) * (1 - z) : 1 + 0.035 * eio(prog(t, 33.5, 1.4));
+  const cuK = eo(prog(t, 34.90, 0.30));
+  $('s3cam').style.transform = `scale(${(push * lerp(1, 2.4, cuK)).toFixed(4)})`;
+  $('s3cam').style.transformOrigin = cuK > 0 ? '420px 1120px' : '540px 760px';
+  $('s3cam').style.filter = cuK > 0.01 ? `blur(${(14 * cuK).toFixed(1)}px)` : 'none';
+  tf($('sub3'), { y: -60 * z, o: 1 - prog(t, 33.05, 0.2) });
+  $('page').style.transform = `scale(${PS3})`;
+  // ink choice: tap the blue swatch
+  const SW = [770 + 26, 48], tapT = 31.22, h = $('hand3');
+  let hx = SW[0] + 30, hy = 300, ho = 0;
+  if (t > 30.98) { const kk = eo(prog(t, 30.98, 0.22)); hx = lerp(SW[0] + 30, SW[0], kk); hy = lerp(300, SW[1] + 4, kk); ho = prog(t, 30.98, 0.1); }
+  if (t > 31.42) { const kk = ei(prog(t, 31.42, 0.26)); hy = lerp(SW[1] + 4, 330, kk); ho = 1 - kk; }
+  handAt(h, hx, hy, press(t, tapT), ho);
+  ripple($('ring3'), t, tapT, SW[0], SW[1]);
+  const rk = eo(prog(t, tapT, 0.22)); $('swring').style.left = (lerp(690, 770, rk) - 4) + 'px';
+  const ip = spring(t - tapT - 0.04, 18, 9); show($('inkpop'), t > tapT && t < 32.4);
+  $('inkpop').style.transformOrigin = '70% 0'; tf($('inkpop'), { s: lerp(.7, 1, ip), o: prog(t, tapT, 0.06) * (1 - prog(t, 32.2, 0.2)) });
+  tf($('tl'), { o: prog(t, 31.36, 0.12) * (1 - prog(t, 32.98, 0.12)) });
+  // time-lapse writing, line by line, with the pencil at the writing head
+  let head = null;
+  D.ink.forEach(L => { const kk = prog(t, L.a, L.b - L.a); const w = kk <= 0 ? 0 : L.l.x0 + (L.l.x1 - L.l.x0) * kk + 6;
+    L.el.style.width = (kk >= 1 ? 1000 : w) + 'px'; if (t >= L.a && t < L.b) head = { x: w, y: L.y - 8 }; });
+  if (!head) { const nx = D.ink.find(L => L.a > t), pv = [...D.ink].reverse().find(L => L.b <= t);
+    if (nx && pv) { const kk = eio(prog(t, pv.b, nx.a - pv.b)); head = { x: lerp(pv.l.x1, nx.l.x0, kk), y: lerp(pv.y, nx.y, kk) - 30 * Math.sin(kk * Math.PI) - 8 }; } }
+  const pen = $('pencil'), penOn = head && t > 31.40 && t < 33.0;
+  show(pen, !!penOn);
+  if (penOn) { const gx = 50 + 18 + 112 + head.x * PS3, gy = 330 + 18 + 111 + head.y * PS3; tf(pen, { x: gx, y: gy + 3 * Math.sin(t * 60), r: 24 }); }
+  // result: Goodnotes bar + task meta (consistent with Schritt 2)
+  tf($('gbar'), { y: -92 * (1 - eo(prog(t, 33.32, 0.3))), o: 1 - cuK });
+  tf($('meta'), { y: 16 * (1 - eo(prog(t, 33.55, 0.35))), o: prog(t, 33.55, 0.25) * (1 - cuK) });
+  // close-up: real e/h from the exercise book next to generated ones
+  $('cuDim').style.opacity = (0.55 * cuK).toFixed(3);
+  show($('cu'), t >= 34.9);
+  $('cu').style.transform = `scale(${(1 + 0.035 * eio(prog(t, 35.1, 1.5))).toFixed(4)})`;
+  [['tHe', 34.96], ['tGe', 35.02], ['tHh', 35.08], ['tGh', 35.13]].forEach(([id, a]) => { const kk = eo(prog(t, a, 0.40));
+    tf($(id), { y: 36 * (1 - kk) + 4 * Math.sin((t - a) * 2.2), s: lerp(.92, 1, kk), o: prog(t, a, 0.14) }); });
+  tf($('labH'), { y: 16 * (1 - eo(prog(t, 34.96, 0.35))), o: prog(t, 34.96, 0.2) });
+  tf($('labG'), { y: 16 * (1 - eo(prog(t, 35.02, 0.35))), o: prog(t, 35.02, 0.2) });
+  // ink dot pops next to "generiert" on "Tintenfarbe" (35.47)
+  const lg = $('labG'), dk = spring(t - 35.47, 20, 8);
+  show($('inkdot'), t > 35.47); tf($('inkdot'), { x: 530 + 200 + D.labGw / 2 + 14, y: 322 + 24, s: dk });
+}
+
+// ---------------------------------------------------------------- frame
+function renderFrame(t) {
+  // which scenes are on, and their whip offsets
+  const p1 = whipP(t, B1), p2 = whipP(t, B2), p3 = whipP(t, B3);
+  const vis = { sSponge: t < B1 + WHIP / 2, s1: t > B1 - WHIP / 2 && t < B2 + WHIP / 2, s2: t > B2 - WHIP / 2 && t < B3 + WHIP / 2, s3: t > B3 - WHIP / 2 };
+  const xs = { sSponge: -1080 * p1, s1: t < B2 - WHIP / 2 ? 1080 * (1 - p1) : -1080 * p2, s2: t < B3 - WHIP / 2 ? 1080 * (1 - p2) : -1080 * p3, s3: 1080 * (1 - p3) };
+  // horizontal motion blur, peaking mid-whip
+  let blur = 0; [B1, B2, B3].forEach(b => { const k = prog(t, b - WHIP / 2, WHIP); blur = Math.max(blur, 34 * Math.sin(k * Math.PI)); });
+  $('mbxs').setAttribute('stdDeviation', `${blur.toFixed(1)} 0`);
+  for (const id in vis) { const el = $(id); show(el, vis[id]); el.style.transform = `translateX(${xs[id].toFixed(1)}px)`; el.style.filter = (blur > 0.5 && vis[id] && id !== 'sSponge') || (blur > 0.5 && id === 'sSponge' && t > B1 - WHIP) ? 'url(#mbx)' : ''; }
+  // background: board with a slow drift + parallax on each whip
+  $('bg').style.transform = `translate(${(40 * (p1 + p2 + p3) * -1 + 60 * Math.sin(t * 0.25)).toFixed(1)}px, ${(10 * Math.sin(t * 0.31)).toFixed(1)}px) scale(1.02)`;
+  show($('bgwrap'), t > B1 - WHIP);
+  // "Schritt N": same pill for all three; enters with Schritt 1, then only the number rolls
+  const lab = $('label'); show(lab, t > B1 - WHIP / 2 && t < 33.3); lab.style.opacity = (1 - prog(t, 33.05, 0.22)).toFixed(3);
+  lab.style.transform = `translateX(${(t < B1 + WHIP ? 1080 * (1 - p1) : 0).toFixed(1)}px)`;
+  lab.style.filter = blur > 0.5 && t < B1 + WHIP ? 'url(#mbx)' : '';
+  const nA = $('nA'), nB = $('nB');
+  let from = 1, to = 2, rk = 0;
+  if (t < B2 + 0.2) { from = 1; to = 2; rk = eio(prog(t, B2 - 0.06, 0.26)); } else { from = 2; to = 3; rk = eio(prog(t, B3 - 0.06, 0.26)); }
+  nA.textContent = from; nB.textContent = to;
+  nA.style.transform = `translateY(${(-96 * rk).toFixed(1)}px)`; nB.style.transform = `translateY(${(96 * (1 - rk)).toFixed(1)}px)`;
+  if (vis.sSponge) renderSponge(t);
+  if (vis.s1) renderS1(t);
+  if (vis.s2) renderS2(t);
+  if (vis.s3) renderS3(t);
+}
+window.render = renderFrame; window.renderFrame = renderFrame;
+
+const LET = window.LET, PAGE = window.PAGE;
+window.ready = (async () => {
+  build();
+  await Promise.all([document.fonts.load('80px IDB'), document.fonts.load('40px IDS'), document.fonts.load('40px IDM'), document.fonts.load('700 80px Kalam'), document.fonts.load('80px Emo', '👆')]);
+  await document.fonts.ready;
+  await Promise.all([...document.images].map(i => i.decode().catch(() => {})));
+  const pre = new Image(); pre.src = 'sa/page_blue.png'; await pre.decode().catch(() => {});
+  // measure with every scene laid out
+  ['sSponge', 's1', 's2', 's3', 'partA', 'partB'].forEach(id => show($(id), true));
+  measure();
+  renderFrame(17.90);
+})();
+</script>
+</body></html>

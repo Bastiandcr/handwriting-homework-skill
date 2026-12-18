@@ -8,7 +8,7 @@ import sys, json
 import numpy as np, soundfile as sf
 sys.path.insert(0, 'classroom')
 import classroom_sound as cs
-from classroom_sound import SR, db, fade, lp, hp, whoosh, thump, scribble, noise, room
+from classroom_sound import rng, SR, db, fade, lp, hp, whoosh, thump, scribble, noise, room
 
 TOTAL = 45.9
 CLASS0 = 4.90
@@ -22,7 +22,8 @@ NARR = [  # (file, start s)
     ('voice6/github_t.wav', 40.00), ('voice6/profil_t.wav', 43.00), ('voice6/stern_t.wav', 44.20),
 ]
 # sound-effect cues outside the classroom: (time, kind, gain dB). Filled from the scene builders' reports.
-CUES = json.load(open('rest/cues.json')) if __import__('os').path.exists('rest/cues.json') else []
+import glob
+CUES = [c for f in sorted(glob.glob('rest/cues_*.json')) for c in json.load(open(f))]
 
 def mono(path):
     x, sr = sf.read(path); x = x.mean(1) if x.ndim > 1 else x
@@ -43,6 +44,12 @@ def pop():
 def tick():
     n = int(0.04 * SR); return hp(noise(0.04), 2500) * np.exp(-np.arange(n) / SR / 0.006)
 
+def typing():
+    y = np.zeros(int(0.75 * SR))
+    for k in range(9):
+        i = int(k * 0.075 * SR); x = tick() * (0.6 + 0.4 * rng.random()); y[i:i + len(x)] += x
+    return y
+
 def stamp():
     return thump(65, 0.5, 0.08, 0.9) + 0.5 * lp(noise(0.5), 1800) * np.exp(-np.arange(int(0.5 * SR)) / SR / 0.03)
 
@@ -56,7 +63,7 @@ def sweep_up(sec=0.5):
 KIND = {
     'whoosh': lambda: whoosh(0.35, 400, 6000), 'whoosh_big': lambda: whoosh(0.55, 250, 7000),
     'wipe': lambda: lp(scribble(0.55, 300, 2500, 4.0), 3000), 'chalk': lambda: scribble(0.9, 2500, 8000, 9.0),
-    'pop': pop, 'tick': tick, 'type': lambda: sum(np.pad(tick(), (int(k * 0.07 * SR), 0))[:int(0.7 * SR)] for k in range(9)),
+    'pop': pop, 'tick': tick, 'type': typing,
     'stamp': stamp, 'pen': lambda: scribble(0.5, 2000, 7000, 8.0), 'chime': chime, 'riser': sweep_up,
     'thump': lambda: thump(70, 0.4, 0.08, 0.5),
 }
