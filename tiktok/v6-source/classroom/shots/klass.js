@@ -8,8 +8,9 @@
   const W = 1080, H = 1920, F = v => (+v).toFixed(1);
   let L = [], wrap, whipBlur, shell, dust, kids = [];
   // [seat X, row] -> reaction: kind, onset (scene s); onsets staggered 9.05-9.35, not in seat order
-  const REACT = { '1,-0.65': ['shocked', 9.05], '2,-0.65': ['shocked', 9.09], '1,0.75': ['smirk', 9.13], '1,-1.45': ['shocked', 9.17],
-    '0,0.75': ['shocked', 9.21], '0,-1.45': ['curious', 9.26], '2,0.75': ['smirk', 9.3], '0,1.55': ['smirk', 9.35] };
+  // onsets 9.05-9.39, gaps 40-90 ms, in an order that ripples out from the nearest/centre faces (not seat order)
+  const REACT = { '2,-0.65': ['shocked', 9.05], '1,-0.65': ['shocked', 9.10], '2,0.75': ['smirk', 9.16], '1,0.75': ['smirk', 9.20],
+    '0,0.75': ['shocked', 9.26], '1,-1.45': ['shocked', 9.30], '0,-1.45': ['curious', 9.35], '0,1.55': ['smirk', 9.39] };
   // outer seats pulled in a little so all eight fit the tighter frame (they lean out into the aisle)
   const KX = { '0,-1.45': -1.0, '0,1.55': 1.15, '1,-1.45': -1.1 };
   const BLINK = { '1,0.75': 9.66, '0,-1.45': 9.9 };
@@ -58,15 +59,18 @@
         const blink = c.blink ? Math.pow(Math.sin(Math.PI * lin(t, c.blink, c.blink + 0.13)), 2) : 0;
         const toCam = (540 - c.p.x) / 540;             // heads and eyes find the camera
         // shocked ones pull back a touch on the onset; smirks tilt
-        const back = c.kind === 'shocked' ? -6 * e * (c.p.k / 1500) : 0;
-        c.h.set({ expr: ex, gaze: [toCam * 0.35, -0.1], blink, headTurn: toCam * 0.25, headTilt: c.side * 5 + (c.kind === 'smirk' ? 4 * e * c.side : 0), light: 0.8 });
+        // every head reacts on its onset: a quick pull back (shocked) or a small head bob (others), then settles
+        const pop = Math.sin(Math.PI * lin(t, c.t0, c.t0 + 0.3));
+        const back = (c.kind === 'shocked' ? -8 * e : -5 * pop) * (c.p.k / 1500);
+        c.h.set({ expr: ex, gaze: [toCam * 0.35, -0.1], blink, headTurn: toCam * 0.25, headTilt: c.side * 5 + (c.kind === 'smirk' ? 4 * e * c.side : 0) + (c.kind === 'curious' ? 6 * e : 0), light: 0.8 });
         const br = 1.5 * Math.sin(t * 2.1 + c.ph);     // breathing / settle
         c.h.g.setAttribute('transform', `translate(${F(c.p.x)} ${F(c.p.y + br + back)}) rotate(${F(-c.side * 2.5)}) scale(${(c.p.k / 700).toFixed(4)})`);
       }
       // ---- camera: landing shake, then slow push; focus on row B ----
       const [dx, dy, dr] = drift(t, 0.5), [sx, sy, sr] = shake(t, 9.13, 16, 0.45);
+      const KZ = i => window.ClassroomKit.zc(window.ClassroomKit.ROWS[i]);
       const zoom = 1.07 + 0.07 * eIO(lin(t, 9.15, 10.1));
-      CAM.apply(L, { x: dx + sx, y: dy + sy, zoom, rot: dr + sr, focus: window.ClassroomKit.zc(window.ClassroomKit.ROWS[1]), dof: 6 });
+      CAM.apply(L, { x: dx + sx, y: dy + sy, zoom, rot: dr + sr, focus: mix(KZ(2), KZ(1), eIO(lin(t, 9.15, 9.8))), dof: 6 });   // focus pulls from row C (nearest "Ohhh") to row B
     }
   });
 })();

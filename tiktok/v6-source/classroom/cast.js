@@ -96,8 +96,10 @@ function buildHead(parent, U, cfg) {
   const T = cfg.teen ? TEEN : ADULT, S = SKINS[cfg.skin || 'A'];
   const g = svgEl(parent, 'g'); const defs = svgEl(g, 'defs'); blurs(defs, U);
   const rim = cfg.rim !== false ? rimFilter(defs, U + 'rim', cfg.rimDx || 7, cfg.rimDy || 2.5, 1.8) : null;
-  { const e = rg(defs, U + 'sk', -175, -90, 420, [[0, S.l], [0.3, hexMix(S.l, S.m, 0.55)], [0.47, S.m], [0.6, hexMix(S.m, S.s, 0.5)], [0.72, S.s], [1, S.d]]); e.setAttribute('fx', -210); e.setAttribute('fy', -120); }
-  lg(defs, U + 'amb', -80, 0, 240, 0, [[0, TEAL, 0], [0.2, TEAL, 0.01], [0.4, TEAL, 0.05], [0.6, TEAL, 0.13], [0.8, TEAL, 0.26], [1, TEAL, 0.4]]);
+  const coolS = hexMix(S.s, '#4f6a62', 0.22), coolD = hexMix(S.d, '#2e4440', 0.25);
+  lg(defs, U + 'sk', -205, -30, 205, 30, [[0, hexMix(S.l, '#ffe2b8', 0.2)], [0.2, S.l], [0.38, hexMix(S.l, S.m, 0.5)], [0.5, S.m], [0.55, hexMix(S.m, S.s, 0.12)],
+    [0.6, hexMix(S.m, coolS, 0.4)], [0.65, hexMix(S.m, coolS, 0.75)], [0.7, coolS], [0.85, hexMix(coolS, coolD, 0.5)], [1, coolD]]);
+  lg(defs, U + 'amb', -80, 0, 240, 0, [[0, TEAL, 0], [0.4, TEAL, 0], [0.6, TEAL, 0.06], [0.8, TEAL, 0.14], [1, TEAL, 0.24]]);
   lg(defs, U + 'neck', -60, 180, 60, 440, [[0, S.d], [0.5, S.s], [1, hexMix(S.m, S.s, 0.55)]]);
   lg(defs, U + 'lipU', -70, 0, 70, 0, [[0, hexMix(S.lip, S.lipS, 0.15)], [0.6, hexMix(S.lip, S.lipS, 0.5)], [1, S.lipS]]);
   lg(defs, U + 'lipL', -70, 0, 70, 0, [[0, hexMix(S.lip, S.l, 0.12)], [0.55, S.lip], [1, hexMix(S.lip, S.lipS, 0.7)]]);
@@ -133,8 +135,6 @@ function buildHead(parent, U, cfg) {
   const sock = E(b14, 0, -40, 60, 22, S.d, 0);       // brow-pinch shadow (stern)
   const b8 = svgEl(FS, 'g', { filter: `url(#${U}b8)` });
   const nsc = cfg.teen ? 0.85 : 1;
-  svgEl(b8, 'path', { d: `M${12 * nsc} -38 L${30 * nsc} -38 L${46 * nsc} 102 L${24 * nsc} 114Z`, fill: S.d, opacity: 0.42 });
-  const nCast = E(b8, 26, 140 * nsc + (cfg.teen ? 18 : 0), 30, 11, S.d, 0.5);
   const uLip = E(b8, 6, T.my + 36, 44, 10, S.d, 0.38);
   const fold = svgEl(b8, 'g', { stroke: S.d, 'stroke-width': 6, fill: 'none', 'stroke-linecap': 'round' });
   svgEl(fold, 'path', { d: smooth([[-38, 114], [-60, 150], [-76, 205]]), opacity: 0.6 }); svgEl(fold, 'path', { d: smooth([[38, 114], [60, 150], [76, 205]]) });
@@ -143,9 +143,24 @@ function buildHead(parent, U, cfg) {
   const marion = svgEl(b8, 'g', { stroke: S.d, 'stroke-width': 5, fill: 'none', 'stroke-linecap': 'round' });
   const mar = [svgEl(marion, 'path'), svgEl(marion, 'path')];
   const b4 = svgEl(FS, 'g', { filter: `url(#${U}b4)` });
-  svgEl(b4, 'path', { d: `M-7 -34 Q-11 30 -9 ${92 * nsc}`, stroke: S.l, 'stroke-width': 8, fill: 'none', opacity: 0.55 });
-  E(b4, -8, 100 * nsc + (cfg.teen ? 12 : 0), 11, 9, S.l, 0.75);
-  const alar = svgEl(b4, 'g', { stroke: S.d, 'stroke-width': 6, fill: 'none' });
+  // nose from planes: lit side plane, shadow side plane, bridge, tip ball, underside, wings; cast shadow; philtrum
+  const ny = cfg.teen ? 11 : 0, nx = v => v * nsc, NY = v => v * nsc + ny;
+  const pp = pts => smooth(pts.map(([x, y]) => [nx(x), NY(y)]), true);
+  svgEl(b4, 'path', { d: pp([[-8, -40], [-20, 30], [-36, 96], [-30, 112], [-12, 50]]), fill: hexMix(S.m, S.s, 0.25), opacity: 0.45 });
+  svgEl(b4, 'path', { d: pp([[9, -42], [24, -42], [32, 40], [46, 98], [40, 120], [18, 114], [13, 40]]), fill: hexMix(S.s, '#4f6a62', 0.15), opacity: 0.6 });
+  const nCast = svgEl(b4, 'path', { d: pp([[8, 124], [40, 122], [58, 132], [44, 146], [14, 140]]), fill: S.d, opacity: 0.5 });
+  const b2s = svgEl(FS, 'g', { filter: `url(#${U}b2)` });
+  svgEl(b2s, 'path', { d: pp([[-7, -36], [1, -36], [0, 70], [-9, 70]]), fill: S.l, opacity: 0.7 });
+  E(b2s, nx(-2), NY(104), nx(16), nx(14), hexMix(S.m, S.l, 0.5), 0.55); E(b2s, nx(-8), NY(98), nx(6), nx(5), '#fff3e4', 0.55);
+  E(b2s, nx(2), NY(120), nx(17), nx(5), S.d, 0.4);
+  E(b2s, nx(-30), NY(112), nx(12), nx(10), S.m, 0.45); E(b2s, nx(31), NY(112), nx(12), nx(10), S.s, 0.55);
+  // philtrum: lit left ridge, shaded right ridge, soft groove
+  svgEl(b2s, 'path', { d: `M${nx(-8)} ${NY(128)} L-12 ${T.my - 16}`, stroke: S.l, 'stroke-width': 4, opacity: 0.45 });
+  svgEl(b2s, 'path', { d: `M${nx(9)} ${NY(128)} L13 ${T.my - 16}`, stroke: S.s, 'stroke-width': 4, opacity: 0.4 });
+  E(b2s, 2, (NY(128) + T.my - 16) / 2, 6, 14, S.s, 0.18);
+  // brows cast a soft shadow onto the upper lids (updated in set)
+  const browSh = [svgEl(b2s, 'path', { fill: S.d, opacity: 0.3, transform: 'translate(7 14)' }), svgEl(b2s, 'path', { fill: S.d, opacity: 0.42, transform: 'translate(7 14)' })];
+  const alar = svgEl(b2s, 'g', { stroke: S.d, 'stroke-width': 4, fill: 'none' });
   const alarP = [svgEl(alar, 'path', { opacity: 0.3 }), svgEl(alar, 'path', { opacity: 0.55 })];
   const shGl = svgEl(FS, 'g', { filter: `url(#${U}b4)`, opacity: cfg.glasses ? 0.25 : 0, transform: 'translate(6 11)' });
   // ---- features
@@ -238,7 +253,7 @@ function buildHead(parent, U, cfg) {
         const th = T.bth * (1.05 - 0.8 * Math.pow(u, 1.4)) * (u < 0.08 ? 0.75 + u * 3 : 1);
         top.push([x, y - th * 0.6]); bot.push([x, y + th * 0.4]);
       }
-      const d = join(top, bot); b.main.setAttribute('d', d); b.soft.setAttribute('d', d);
+      const d = join(top, bot); b.main.setAttribute('d', d); b.soft.setAttribute('d', d); browSh[i].setAttribute('d', d);
     });
     // nose
     const nf = 1 + 0.35 * (L.nostril || 0) + 0.4 * pitch, nsY = (cfg.teen ? 132 : 121);
@@ -330,9 +345,9 @@ const HAIR_FRONT = {
     const fill = hairGrad(defs, U, '#2c201a', '#3e2e24', '#120d0b');
     lg(defs, U + 'hb', -260, 0, 260, 0, [[0, '#33251e'], [1, '#120d0b']]);
     svgEl(hb, 'path', { d: smooth([[-236, 230], [-256, 90], [-256, -60], [-226, -212], [-130, -330], [0, -350], [140, -318], [236, -202], [254, -40], [252, 120], [232, 236], [150, 242], [60, 236], [-60, 236], [-150, 242]], true), fill: `url(#${U}hb)` });
-    const inL = [[52, -284], [-20, -236], [-98, -184], [-158, -124], [-190, -52], [-200, 20], [-196, 100], [-204, 170], [-226, 226]];
+    const inL = [[52, -284], [-18, -222], [-96, -166], [-154, -104], [-186, -36], [-198, 30], [-196, 100], [-204, 170], [-226, 226]];
     const outL = [[46, -336], [-36, -346], [-130, -322], [-210, -250], [-248, -140], [-258, -20], [-257, 90], [-254, 168], [-238, 230]];
-    const inR = [[58, -284], [112, -254], [160, -204], [189, -140], [197, -50], [196, 40], [192, 128], [199, 188], [218, 230]];
+    const inR = [[58, -284], [110, -240], [156, -190], [186, -124], [196, -44], [196, 40], [192, 128], [199, 188], [218, 230]];
     const outR = [[60, -336], [142, -312], [202, -246], [240, -150], [252, -40], [252, 72], [248, 160], [240, 214], [228, 234]];
     for (const [a, b] of [[inL, outL], [inR, outR]]) svgEl(hsh, 'path', { d: join(a, b), fill: '#1a0f0a' });
     const panels = [[inL, outL, 3], [inR, outR, 7]];
@@ -341,17 +356,34 @@ const HAIR_FRONT = {
       const cid = U + 'hp' + sd; const cp = svgEl(defs, 'clipPath', { id: cid }); svgEl(cp, 'path', { d });
       const sg = svgEl(hf, 'g', { 'clip-path': `url(#${cid})` });
       const ext = (e, k) => e.map(([x, y], i) => [x, y + (i === e.length - 1 ? 8 : 0)]);
-      strands(sg, ext(a), ext(b), 11, [['#4e3a2e', 0.35], ['#0c0807', 0.45], ['#5e4738', 0.2]], sd * 101, 1.6);
-      if (sd === 3) svgEl(sg, 'path', { d: smooth(mixP(a, b, 0.55).slice(0, 6)), stroke: '#7c604c', 'stroke-width': 26, fill: 'none', opacity: 0.4, filter: `url(#${U}b8)` });
-      else {
-        svgEl(sg, 'path', { d: smooth(mixP(a, b, 0.6).slice(1, 8)), stroke: '#4e605b', 'stroke-width': 14, fill: 'none', opacity: 0.12, filter: `url(#${U}b8)` });
-        // grey streak over her left temple
-        const s1 = mixP(a, b, 0.3).slice(0, 7), s2 = mixP(a, b, 0.52).slice(0, 7);
-        svgEl(sg, 'path', { d: join(s1, s2), fill: '#8C857C', opacity: 0.6, filter: `url(#${U}b4)` });
-        strands(sg, s1, s2, 6, [['#a9a297', 0.45], ['#4a453f', 0.45]], 77, 1.4);
+      // matte masses: soft lighter clump crowns, dark grooves between clumps, a few strand groups
+      const A = ext(a), B = ext(b);
+      for (const k of [0.16, 0.45, 0.74]) svgEl(sg, 'path', { d: smooth(mixP(A, B, k)), stroke: sd === 3 ? '#4a372b' : '#2b221d', 'stroke-width': 16, fill: 'none', opacity: 0.3, filter: `url(#${U}b8)` });
+      for (const k of [0.31, 0.6, 0.88]) svgEl(sg, 'path', { d: smooth(mixP(A, B, k)), stroke: '#0c0807', 'stroke-width': 5, fill: 'none', opacity: 0.4, filter: `url(#${U}b2)` });
+      strands(sg, mixP(A, B, 0.05), mixP(A, B, 0.35), 4, [['#120c09', 0.3]], sd * 101, 1.2);
+      strands(sg, mixP(A, B, 0.5), mixP(A, B, 0.8), 4, [['#120c09', 0.3]], sd * 103, 1.2);
+      if (sd === 7) {
+        // grey streak over her left temple: one matte lock
+        const s1 = mixP(a, b, 0.3).slice(0, 7), s2 = mixP(a, b, 0.54).slice(0, 7);
+        svgEl(sg, 'path', { d: join(s1, s2), fill: '#8C857C', opacity: 0.9, filter: `url(#${U}b1)` });
+        svgEl(sg, 'path', { d: smooth(mixP(s1, s2, 0.55)), stroke: '#5e5851', 'stroke-width': 3, fill: 'none', opacity: 0.45, filter: `url(#${U}b2)` });
+        svgEl(sg, 'path', { d: smooth(s2), stroke: '#0c0807', 'stroke-width': 6, fill: 'none', opacity: 0.35, filter: `url(#${U}b2)` });
       }
       svgEl(sg, 'path', { d, fill: `url(#${U}hov)` });
     }
+    // side-swept fringe: lowers the hairline over her right brow side (frame left)
+    const fIn = [[72, -292], [30, -238], [-30, -200], [-100, -174], [-160, -142], [-194, -92], [-200, -40]];
+    const fOut = [[72, -334], [8, -338], [-84, -322], [-164, -276], [-210, -206], [-222, -120], [-214, -40]];
+    const fd = join(fIn, fOut);
+    svgEl(hsh, 'path', { d: fd, fill: '#1a0f0a' });
+    svgEl(hf, 'path', { d: fd, fill });
+    const fcp = svgEl(defs, 'clipPath', { id: U + 'hpf' }); svgEl(fcp, 'path', { d: fd });
+    const fg = svgEl(hf, 'g', { 'clip-path': `url(#${U}hpf)` });
+    for (const k of [0.2, 0.55]) svgEl(fg, 'path', { d: smooth(mixP(fIn, fOut, k)), stroke: '#4a372b', 'stroke-width': 14, fill: 'none', opacity: 0.32, filter: `url(#${U}b8)` });
+    for (const k of [0.38, 0.74]) svgEl(fg, 'path', { d: smooth(mixP(fIn, fOut, k)), stroke: '#0c0807', 'stroke-width': 5, fill: 'none', opacity: 0.4, filter: `url(#${U}b2)` });
+    strands(fg, mixP(fIn, fOut, 0.08), mixP(fIn, fOut, 0.5), 4, [['#120c09', 0.3]], 977, 1.2);
+    svgEl(fg, 'path', { d: smooth(fIn), stroke: '#0c0807', 'stroke-width': 6, fill: 'none', opacity: 0.35, filter: `url(#${U}b2)` });
+    svgEl(fg, 'path', { d: fd, fill: `url(#${U}hov)` });
     return {};
   },
 };
@@ -491,11 +523,12 @@ function teacher(parent, opts = {}) {
   lg(defs, U + 'bl', -90, 0, 90, 0, [[0, '#F3ECDD'], [0.5, '#DCD5C5'], [1, '#9AA095']]);
   lg(defs, U + 'tr', -110, 0, 110, 0, [[0, '#454b52'], [0.4, '#2b3036'], [1, '#14171a']]);
   lg(defs, U + 'sk', -130, 0, 130, 0, [[0, '#F6CFAE'], [0.45, '#E9B999'], [1, '#9C6E5C']]);
+  const sng = lg(defs, U + 'sng', 0, 0, 0, 1, [[0, '#0b0d12', 0], [0.3, '#0b0d12', 0.75], [0.55, '#0b0d12', 1], [1, '#0b0d12', 0.8]]); sng.removeAttribute('gradientUnits');
   lg(defs, U + 'pp', -70, 0, 70, 0, [[0, '#FDFDFB'], [0.6, '#ECEBE4'], [1, '#B9BDB2']]);
   if (opts.shadow !== false) svgEl(g, 'ellipse', { cx: 40, cy: 2, rx: 150, ry: 16, fill: DARK, opacity: 0.5, filter: `url(#${U}b12)` });
   const root = svgEl(g, 'g', { filter: `url(#${U}rim)` });
   const legsG = svgEl(root, 'g');
-  const legs = [-1, 1].map(s => ({ s, tr: svgEl(legsG, 'path', { fill: `url(#${U}tr)` }), sh: svgEl(legsG, 'path', { fill: '#2a1d18' }), hi: svgEl(legsG, 'path', { fill: 'none', stroke: '#7a5e50', 'stroke-width': 2, opacity: 0.6 }) }));
+  const legs = [-1, 1].map(s => ({ s, tr: svgEl(legsG, 'path', { fill: `url(#${U}tr)` }), sh: svgEl(legsG, 'path', { fill: '#2a1d18' }), hi: svgEl(legsG, 'path', { fill: 'none', stroke: '#7a5e50', 'stroke-width': 2, opacity: 0.6 }), sn: svgEl(legsG, 'path', { fill: `url(#${U}sng)` }) }));
   const upper = svgEl(root, 'g');
   const headG = svgEl(upper, 'g');
   const head = buildHead(headG, U + 'h', Object.assign({}, TEACHER_HEAD, { rim: false }));
@@ -527,37 +560,55 @@ function teacher(parent, opts = {}) {
   }
   function set(p = {}) {
     const w = p.walk || 0, step = Math.floor(w), ph = w - step, lead = step % 2 ? 1 : -1;
-    const k = Math.sin(Math.PI * ph) * (p.stride ?? (w ? 1 : 0));
-    const bob = 9 * k, sway = lead * 4 * k, pp = clamp(p.papers || 0), pp2 = clamp((pp - 0.2) / 0.8);
+    const sd = p.stride ?? (w ? 1 : 0), k = Math.sin(Math.PI * ph) * sd;
+    // gait phase per leg (two steps = one cycle): 0 swing passing, .25 heel strike in front, .5 stance passing, .75 toe-off behind
+    const gp = s => (s === lead ? ph / 2 : 0.5 + ph / 2);
+    const leg = s => { const g = gp(s), fw = Math.sin(2 * Math.PI * g);
+      return { fw: fw * sd, lift: Math.pow(Math.max(0, Math.cos(2 * Math.PI * g)), 1.3) * sd, heel: Math.max(0, -fw) * sd, front: Math.max(0, fw) * sd }; };
+    const LG = { '-1': leg(-1), '1': leg(1) };
+    const impact = Math.pow(Math.sin(Math.PI * lin(ph, 0.5, 0.72)), 2) * sd;          // heel-strike settle
+    const bob = 11 * k + 3 * impact;                                                   // low at double support, high at passing
+    const sway = -lead * 6 * Math.cos(Math.PI * ph) * sd;                               // weight over the stance leg
+    const hipDrop = s => 8 * LG[s].lift + 3 * impact * (LG[s].front > 0.3 ? 0 : 1);     // pelvis drops on the swing side
+    const pp = clamp(p.papers || 0), pp2 = clamp((pp - 0.2) / 0.8);
     legs.forEach(L => {
-      const s = L.s, isLead = s === lead;
-      const hip = [s * 40 + sway * 0.5, -470 + bob], ank = [s * 36 + sway * 0.2 + (isLead ? -s * 3 * k : s * 2 * k), -34 + (isLead ? 14 * k : -16 * k)];
-      const knee = [mix(hip[0], ank[0], 0.5) + (isLead ? 0 : -s * 3 * k), mix(hip[1], ank[1], 0.5) + (isLead ? 4 * k : -10 * k)];
-      const wd = [31, 24, 23];
+      const s = L.s, G = LG[s];
+      const hip = [s * 40 + sway * 0.6, -470 + bob + hipDrop(s)];
+      const ank = [s * (36 - 5 * sd) + sway * 0.15 - s * 4 * G.lift, -34 + 16 * G.front - 12 * G.heel - 64 * G.lift];
+      // passing leg: thigh swings toward camera (foreshortened, knee rises) and the knee bends out a little
+      const knee = [mix(hip[0], ank[0], 0.5) + s * 17 * G.lift - s * 2 * G.heel, mix(hip[1], ank[1], 0.5) - 56 * G.lift - 6 * G.heel + 4 * G.front];
+      const wd = [31, 24 + 4 * G.lift + 2 * G.heel, 23];
       const lE = [[hip[0] - wd[0], hip[1] - 20], [knee[0] - wd[1], knee[1]], [ank[0] - wd[2], ank[1]]], rE = [[hip[0] + wd[0], hip[1] - 20], [knee[0] + wd[1], knee[1]], [ank[0] + wd[2], ank[1]]];
       L.tr.setAttribute('d', join(lE, rE));
-      const fl = isLead ? 1 + 0.12 * k : 1 - 0.35 * k, fy = ank[1] + 6;
+      // bent knee: shin angles away from camera, so it falls into shade below a soft crease
+      const kk = G.lift, sA = [[knee[0] - wd[1], knee[1] - 14], [mix(knee[0], ank[0], 0.5) - mix(wd[1], wd[2], 0.5), mix(knee[1], ank[1], 0.5)], [ank[0] - wd[2], ank[1]]];
+      const sB = sA.map(([x, y], i) => [x + 2 * [wd[1], mix(wd[1], wd[2], 0.5), wd[2]][i], y]);
+      L.sn.setAttribute('d', join(sA, sB)); L.sn.setAttribute('opacity', F(0.42 * kk));
+      const fl = 1 + 0.25 * G.front - 0.45 * clamp(G.heel + G.lift), fy = ank[1] + 6;   // toes up at heel strike, foot pitched down when lifted
       L.sh.setAttribute('d', `M${F(ank[0] - 21)} ${F(fy - 4)} Q${F(ank[0])} ${F(fy - 12)} ${F(ank[0] + 21)} ${F(fy - 4)} Q${F(ank[0] + 22)} ${F(fy + 22 * fl)} ${F(ank[0])} ${F(fy + 26 * fl)} Q${F(ank[0] - 22)} ${F(fy + 22 * fl)} ${F(ank[0] - 21)} ${F(fy - 4)}Z`);
       L.hi.setAttribute('d', `M${F(ank[0] - 15)} ${F(fy + 4)} Q${F(ank[0] - 12)} ${F(fy + 18 * fl)} ${F(ank[0] - 2)} ${F(fy + 22 * fl)}`);
     });
-    upper.setAttribute('transform', `translate(${F(sway)} ${F(bob)})`);
+    const tilt = (hipDrop(1) - hipDrop(-1)) * 0.12;                                     // shoulders counter the hip drop
+    upper.setAttribute('transform', `translate(${F(sway)} ${F(bob)}) rotate(${F(-tilt)} 0 -470)`);
     headG.setAttribute('transform', `translate(${F((p.headTurn || 0) * 4)} -923) scale(0.24)`);
     head.set(teacherLow(p));
     // paper pose
-    const pc = [mix(-96, -10, pp), mix(-440, -808, pp)], pr = mix(5, -3, pp), psx = mix(0.45, 1, pp);
+    const swing = s => { const f = LG[-s].fw * (s < 0 ? 0.4 : 1), fp = Math.max(0, f), bp = Math.max(0, -f);
+      return [-s * 14 * fp + s * 7 * bp, -10 * fp - 12 * bp]; };   // forward: in and up toward camera; back: out and up
+    const sw0 = swing(-1);
+    const pc = [mix(-96 + sw0[0], -10, pp), mix(-440 + sw0[1], -808, pp)], pr = mix(5, -3, pp), psx = mix(0.45, 1, pp);
     paper.setAttribute('transform', `translate(${F(pc[0])} ${F(pc[1])}) rotate(${F(pr)}) scale(${F(psx)} 1)`);
     const pt = (x, y) => { const c = Math.cos(pr * Math.PI / 180), sn = Math.sin(pr * Math.PI / 180); x *= psx; return [pc[0] + x * c - y * sn, pc[1] + x * sn + y * c]; };
-    const swing = s => (s === lead ? [s * 4 * k, -6 * k] : [-s * 5 * k, 8 * k]);
     const H = [pt(-54, -30), null]; const sw1 = swing(1);
     H[1] = [mix(118 + sw1[0], pt(54, -30)[0], pp2), mix(-500 + sw1[1], pt(54, -30)[1], pp2)];
-    const sw0 = swing(-1); H[0] = [H[0][0] + sw0[0] * (1 - pp), H[0][1] + sw0[1] * (1 - pp)];
     arms.forEach((A, i) => {
       const s = A.s, S0 = [s * 96, -800], Hh = H[i], E = ik(S0, Hh, 162, 150, s);
       const wr = [mix(E[0], Hh[0], 0.86), mix(E[1], Hh[1], 0.86)];
       A.up.setAttribute('d', `M${P2(S0)} L${P2(E)}`); A.lo.setAttribute('d', `M${P2(E)} L${P2(wr)}`);
       const wc = [mix(E[0], Hh[0], 0.8), mix(E[1], Hh[1], 0.8)]; A.cuff.setAttribute('d', `M${P2(wc)} L${P2(wr)}`);
       const ang = Math.atan2(Hh[1] - E[1], Hh[0] - E[0]) * 180 / Math.PI - 90;
-      hands[i].setAttribute('transform', `translate(${P2(Hh)}) rotate(${F(ang)})`);
+      const hs = 1 + 0.12 * Math.max(0, LG[-s].fw) * (1 - pp) * (s < 0 ? 0.4 : 1);
+      hands[i].setAttribute('transform', `translate(${P2(Hh)}) rotate(${F(ang)}) scale(${hs.toFixed(3)})`);
     });
     rim.set(p.light ?? 1);
   }

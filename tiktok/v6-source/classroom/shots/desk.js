@@ -87,7 +87,7 @@
     if (detail) {
       fingers.forEach(([x, w, l, a]) => { if (curl < .5) cap(g, x, fy + l * f - 32, w * 0.6, 26, a, { fill: '#F7DDCF', opacity: .55 });
         svgEl(g, 'ellipse', { cx: x, cy: fy + 10, rx: w * .42, ry: 9, fill: detail, opacity: .16, transform: `rotate(${a} ${x} ${fy})` }); });
-      [[-40, -10], [-14, -5], [14, -5], [40, -10]].forEach(([x, y]) => svgEl(g, 'path', { d: `M${x * .4},${y} Q${x * .8},70 ${x},${fy - 6}`, stroke: '#FFF3E6', 'stroke-width': 5, opacity: .14, fill: 'none', 'stroke-linecap': 'round' }));
+      [[-40, -10], [-14, -5], [14, -5], [40, -10]].forEach(([x, y]) => svgEl(g, 'path', { d: `M${x * .4},${y} Q${x * .8},70 ${x},${fy - 6}`, stroke: '#FFF3E6', 'stroke-width': 12, opacity: .05, fill: 'none', 'stroke-linecap': 'round' }));
     }
     svgEl(g, 'path', { d: 'M-104,-1000 L104,-1000 L86,-10 Q0,10 -86,-10 Z', fill: sleeveFill });
     if (detail) {                                // sleeve folds + cuff ribbing
@@ -249,7 +249,7 @@
 
   // ================================================================ ecu: macro on one printed line, three identical e
   const E = {};
-  const LINE_A = 'weichen, erfindet immer neue Ausreden', LINE_F = 'dadurch entstehen zahlreiche', LINE_B = 'Gerade die Verbindung von Komik';
+  const LINE_A = 'aufweist, seine Figur jedoch deutlich', LINE_F = 'ist. Gerade die Verbindung von Komik', LINE_B = 'und Ernst macht ihn zu einer der';
   const EF = 205, EY = 610;           // focus line font size and top (world, layer-local)
   SHOT('ecu', {
     build(root) {
@@ -265,16 +265,18 @@
       // light from the left, cool falloff to the right
       mk(lL, '', 'position:absolute;inset:-200px;mix-blend-mode:multiply;background:linear-gradient(100deg,rgba(255,240,210,0) 20%,rgba(30,58,54,.35) 100%)');
       mk(lL, '', 'position:absolute;inset:-200px;mix-blend-mode:screen;background:radial-gradient(ellipse 60% 45% at 18% 40%,rgba(255,233,176,.35),rgba(255,233,176,0) 70%)');
+      E.root = root; const wf = svgEl(svgEl(svgEl(root, 'svg', { width: 0, height: 0 }), 'defs'), 'filter', { id: 'dkEwh', x: '-20%', y: '-5%', width: '140%', height: '110%' });
+      E.mbg = svgEl(wf, 'feGaussianBlur', { stdDeviation: '0 0' });
       E.layers = [{ el: bgL, z: 0.25 }, { el: aL, z: 1.3 }, { el: fL, z: 0 }, { el: bL, z: 1.3 }, { el: pL, z: -0.35 }, { el: lL, z: 0 }];
       E.fL = fL;
     },
-    measure() {                       // glyph boxes of the three e in "entstehen" (layer-local coords)
-      const node = E.f.firstChild, word = LINE_F.indexOf('entstehen'), idx = [word, word + 5, word + 7];
+    measure() {                       // glyph boxes of three e in three different words: Gerad[e] di[e] V[e]rbindung
+      const node = E.f.firstChild, g0 = LINE_F.indexOf('Gerade'), idx = [g0 + 5, LINE_F.indexOf('die') + 2, LINE_F.indexOf('Verbindung') + 1];
       E.f.style.left = '0px'; const save = E.fL.style.transform; E.fL.style.transform = 'none';
       E.box = idx.map(i => { const rg = document.createRange(); rg.setStart(node, i); rg.setEnd(node, i + 1); const b = rg.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height }; });
       E.fL.style.transform = save;
       // shift the line so the first e sits at x=300
-      E.off = 300 - E.box[0].x; E.f.style.left = E.off + 'px';
+      E.off = 250 - E.box[0].x; E.f.style.left = E.off + 'px';
       E.a.style.left = (E.off - 420) + 'px'; E.b.style.left = (E.off - 160) + 'px';
       seed = 41;
       // ink box of the glyph from canvas metrics (the range box is the whole line-height content area)
@@ -282,12 +284,13 @@
       const gw = m.actualBoundingBoxRight + m.actualBoundingBoxLeft, gh = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent;
       E.glyphH = gh;
       E.box.forEach((b, i) => { const base = b.y + m.fontBoundingBoxAscent + (b.h - m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2;
-        const cx = b.x + E.off + (m.actualBoundingBoxRight - m.actualBoundingBoxLeft) / 2, cy = base - (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2;
-        b.cx = cx; b.cy = cy; E.circ[i].setAttribute('d', handEllipse(cx, cy, gw * 0.5 + 22, gh * 0.5 + 20, 1.12, -2.3 + i * 0.4));
+        const cx = b.x + E.off + b.w / 2, cy = base - (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2;
+        b.cx = cx; b.cy = cy; E.circ[i].setAttribute('d', handEllipse(cx, cy, gw * 0.5 + 14, gh * 0.5 + 14, 1.1, -2.3 + i * 0.4));
         E.ghost[i].style.left = (b.x + E.off) + 'px'; E.ghost[i].style.top = EY + 'px'; });
     },
     render(lt, t) {
-      if (!E.box) this.measure();
+      if (!E.box && document.fonts.status === 'loaded') this.measure();
+      if (!E.box) return;
       const T3 = [[8.10, 8.31], [8.35, 8.55], [8.58, 8.79]];
       let tip = null;
       E.circ.forEach((c, i) => { const [a, b] = T3[i]; const k = eio(lin(t, a, b)); setDraw(c, t >= a ? k : 0);
@@ -295,18 +298,20 @@
       // travel between circles and the entry / exit of the pen
       const at = (i, k) => { const c = E.circ[i], L = c.getTotalLength(), p = c.getPointAtLength(L * k); return [p.x, p.y]; };
       if (!tip) {
-        if (t < T3[0][0]) { const k = eo(lin(t, 8.0, 8.06)), p = at(0, 0); tip = [p[0] + 380 * (1 - k), p[1] - 420 * (1 - k)]; }
+        if (t < T3[0][0]) { const k = eo(lin(t, 8.0, 8.06)), p = at(0, 0); tip = [p[0] + 420 * (1 - k), p[1] + 380 * (1 - k)]; }
         else if (t < T3[1][0]) { const k = eio(lin(t, T3[0][1] + .02, T3[1][0] - .04)), p0 = at(0, 1), p1 = at(1, 0); tip = [mix(p0[0], p1[0], k), mix(p0[1], p1[1], k) - 40 * Math.sin(Math.PI * k)]; }
         else if (t < T3[2][0]) { const k = eio(lin(t, T3[1][1] + .02, T3[2][0] - .04)), p0 = at(1, 1), p1 = at(2, 0); tip = [mix(p0[0], p1[0], k), mix(p0[1], p1[1], k) - 40 * Math.sin(Math.PI * k)]; }
-        else { const k = eio(lin(t, 8.81, 9.0)), p = at(2, 1); tip = [p[0] + 420 * k, p[1] - 520 * k]; }
+        else { const k = eio(lin(t, 8.81, 9.0)), p = at(2, 1); tip = [p[0] + 300 * k, p[1] + 420 * k]; }
       }
-      E.pen.setAttribute('transform', `translate(${tip[0].toFixed(1)},${tip[1].toFixed(1)}) rotate(-4) scale(1.55)`);
+      E.pen.setAttribute('transform', `translate(${tip[0].toFixed(1)},${tip[1].toFixed(1)}) rotate(95) scale(1.2)`);
       // the proof: identical outlines flash over the three e at once
       const kg = lin(t, 8.80, 8.86) * (1 - lin(t, 8.94, 9.0));
       E.ghost.forEach(g => { g.style.opacity = (kg * 0.95).toFixed(2); });
       // camera: slow slide along the line, very shallow focus
       const k = eio(lin(t, 8.0, 9.0)), dr = drift(t, 0.35);
-      CAM.apply(E.layers, { x: mix(40, -230, k) + dr[0], y: 40 + dr[1], zoom: mix(1.0, 1.05, k), rot: -2 + dr[2], dof: 7 });
+      const kw = Math.pow(lin(t, 8.93, 9.0), 2.4);           // outgoing whip, the klass shot whips in at 9.00
+      E.mbg.setAttribute('stdDeviation', `${(60 * kw).toFixed(1)} 0`); E.root.style.filter = kw > 0.005 ? 'url(#dkEwh)' : 'none';
+      CAM.apply(E.layers, { x: mix(40, -230, k) + dr[0] - 600 * kw, y: 40 + dr[1], zoom: mix(1.0, 1.05, k), rot: -2 + dr[2], dof: 7 });
     }
   });
 
@@ -344,24 +349,25 @@
         const k = eo(lin(di, 0, 0.12)); c.setAttribute('cx', wx + c.dataset.dx * (0.4 + k)); c.setAttribute('cy', wy + c.dataset.dy * (0.4 + k)); c.setAttribute('opacity', di > 0 ? .9 : 0); });
       // the word writes on, then one underline
       if (!G.ww) G.ww = G.word.getComputedTextLength() || 560;
-      const kw = lin(t, 10.60, 11.20); G.wclip.setAttribute('width', (G.ww + 40) * kw);
-      setDraw(G.ul, eio(lin(t, 11.24, 11.36)));
+      const kw = lin(t, 10.75, 11.30); G.wclip.setAttribute('width', (G.ww + 40) * kw);
+      setDraw(G.ul, eio(lin(t, 11.34, 11.46)));
       // her pen hand follows the ink
       let tip;
       const sixPt = k => { const L = G.six.getTotalLength(), p = G.six.getPointAtLength(L * k); return [SIX_T.x + (p.x - 660) * SIX_T.s * slam, SIX_T.y + (p.y - 736) * SIX_T.s * slam]; };
       const rot = (x, y) => { const a = WORD.r * Math.PI / 180, dx = x - WORD.x, dy = y - WORD.y; return [WORD.x + dx * Math.cos(a) - dy * Math.sin(a), WORD.y + dx * Math.sin(a) + dy * Math.cos(a)]; };
       const wordPt = k => rot(WORD.x + G.ww * k, WORD.y - 30 - 26 * Math.sin(k * 52) * (k < 1 ? 1 : 0));
-      if (t < SIX) { const k = eo(lin(t, SH.grade[0], SIX)), p = sixPt(0); tip = [p[0] + 300 * (1 - k), p[1] - 360 * (1 - k)]; }
-      else if (t < SIX + 0.18) tip = sixPt(k6);
-      else if (t < 10.60) { const k = eio(lin(t, SIX + 0.22, 10.58)), p0 = sixPt(1), p1 = wordPt(0); tip = [mix(p0[0], p1[0], k), mix(p0[1], p1[1], k) - 90 * Math.sin(Math.PI * k)]; }
-      else if (t < 11.22) tip = wordPt(kw);
-      else if (t < 11.38) { const k = eio(lin(t, 11.24, 11.36)); const L = G.ul.getTotalLength(), p = G.ul.getPointAtLength(L * k); tip = rot(p.x, p.y); }
-      else { const k = eio(lin(t, 11.40, 11.75)), p = rot(WORD.x + 590, WORD.y + 18); tip = [p[0] + 500 * k, p[1] - 900 * k]; }
-      const lifted = t > 11.40 ? eio(lin(t, 11.40, 11.75)) : 0;
-      G.penHand.setAttribute('transform', `translate(${tip[0].toFixed(1)},${tip[1].toFixed(1)}) rotate(-6) scale(${(0.95 * (1 + 0.35 * lifted)).toFixed(3)})`);
-      G.penHand.style.display = t < 11.78 ? 'inline' : 'none';
+      // the 6 lands alone and stays unobstructed; the arm comes in from the right edge, below the 6
+      const off = p => [p[0] + 700, p[1] + 120];
+      if (t < SIX + 0.40) tip = off(wordPt(0));
+      else if (t < 10.75) { const k = eio(lin(t, SIX + 0.40, 10.72)), p1 = wordPt(0), p0 = off(p1); tip = [mix(p0[0], p1[0], k), mix(p0[1], p1[1], k)]; }
+      else if (t < 11.32) tip = wordPt(kw);
+      else if (t < 11.48) { const k = eio(lin(t, 11.34, 11.46)); const L = G.ul.getTotalLength(), p = G.ul.getPointAtLength(L * k); tip = rot(p.x, p.y); }
+      else { const k = eio(lin(t, 11.50, 11.85)), p = rot(WORD.x + 590, WORD.y + 18); tip = [p[0] + 700 * k, p[1] + 60 * k]; }
+      const lifted = t > 11.50 ? eio(lin(t, 11.50, 11.85)) : 0;
+      G.penHand.setAttribute('transform', `translate(${tip[0].toFixed(1)},${tip[1].toFixed(1)}) rotate(38) scale(${(0.95 * (1 + 0.25 * lifted)).toFixed(3)})`);
+      G.penHand.style.display = t > SIX + 0.40 && t < 11.86 ? 'inline' : 'none';
       // camera: framed on the sheet; slam shake on the 6, then a slow push to the grade
-      const sh = shake(t, SIX + 0.17, 26, 0.45), sh2 = shake(t, 11.36, 6, 0.25), dr = drift(t, 0.55);
+      const sh = shake(t, SIX + 0.17, 26, 0.45), sh2 = shake(t, 11.46, 6, 0.25), dr = drift(t, 0.55);
       const push = eio(lin(t, 10.45, 13.0));
       const z = 1.06 + 0.10 * push + 0.03 * Math.exp(-Math.max(0, di) * 8) * (di > 0 ? 1 : 0);
       const P = [mix(690, 720, push), mix(860, 820, push)];

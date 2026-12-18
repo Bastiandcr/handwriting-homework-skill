@@ -88,10 +88,10 @@
     svgEl(ch, 'feColorMatrix', { in: 'n', type: 'matrix', values: '0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 -2.2 1.75', result: 'm' });
     svgEl(ch, 'feComposite', { in: 'SourceGraphic', in2: 'm', operator: 'in' });
     const cg = svgEl(bg, 'g', { filter: `url(#${U}chalk)`, fill: '#EEF1EA', opacity: 0.92 });
-    svgEl(cg, 'text', { x: 60, y: 165, 'font-family': 'Kalam', 'font-weight': 700, 'font-size': 128, transform: 'rotate(-1.5 60 165)' }, 'Abgabe: heute!');
-    svgEl(cg, 'path', { d: 'M70 196 C 260 186, 480 190, 700 180', stroke: '#EEF1EA', 'stroke-width': 9, fill: 'none', 'stroke-linecap': 'round' });
-    svgEl(cg, 'text', { x: 64, y: 300, 'font-family': 'Kalam', 'font-weight': 700, 'font-size': 64, opacity: 0.8 }, 'Erörterung · Kleist');
-    svgEl(cg, 'text', { x: 780, y: 70, 'font-family': 'Kalam', 'font-weight': 700, 'font-size': 46, opacity: 0.7 }, 'Mo 14.10.');
+    svgEl(cg, 'text', { x: 190, y: 175, 'font-family': 'Kalam', 'font-weight': 700, 'font-size': 128, transform: 'rotate(-1.5 190 175)' }, 'Abgabe: heute!');
+    svgEl(cg, 'path', { d: 'M200 206 C 390 196, 610 200, 830 190', stroke: '#EEF1EA', 'stroke-width': 9, fill: 'none', 'stroke-linecap': 'round' });
+    svgEl(cg, 'text', { x: 196, y: 310, 'font-family': 'Kalam', 'font-weight': 700, 'font-size': 64, opacity: 0.8 }, 'Erörterung · Kleist');
+    svgEl(cg, 'text', { x: 40, y: 70, 'font-family': 'Kalam', 'font-weight': 700, 'font-size': 46, opacity: 0.7 }, 'Mo 14.10.');
     // chalk tray
     KIT.poly(g, P, [[bx0, by0 - 0.06, ZB - 0.02], [bx1, by0 - 0.06, ZB - 0.02], [bx1, by0 - 0.06, ZB - 0.12], [bx0, by0 - 0.06, ZB - 0.12]], { fill: '#b8b9ae' });
     // a poster / notice board to the right
@@ -180,9 +180,9 @@
   // your own desk, near foreground (blurred by its layer)
   KIT.buildOwnDesk = (Lo, P, U) => {
     const g = Lo.svg, D = Lo.defs, Y = R.deskY;
-    KIT.poly(g, P, [[-0.6, Y, 0.25], [1.3, Y, 0.25], [1.3, Y, 1.1], [-0.6, Y, 1.1]], { fill: lg(D, U + 'od', 0, P(0, Y, 1.1).y, 0, 1920, [[0, '#c4976a'], [1, '#6e5440']]) });
-    KIT.poly(g, P, [[-0.6, Y, 1.1], [1.3, Y, 1.1], [1.3, Y - 0.03, 1.1], [-0.6, Y - 0.03, 1.1]], { fill: '#e7c59b', opacity: 0.8 });
-    const cp = svgEl(D, 'clipPath', { id: U + 'odc' }); KIT.poly(cp, P, [[-0.6, Y, 0.25], [1.3, Y, 0.25], [1.3, Y, 1.1], [-0.6, Y, 1.1]], {});
+    KIT.poly(g, P, [[-0.6, Y, 0.25], [1.3, Y, 0.25], [1.3, Y, 0.9], [-0.6, Y, 0.9]], { fill: lg(D, U + 'od', 0, P(0, Y, 0.9).y, 0, 1920, [[0, '#c4976a'], [1, '#6e5440']]) });
+    KIT.poly(g, P, [[-0.6, Y, 0.9], [1.3, Y, 0.9], [1.3, Y - 0.03, 0.9], [-0.6, Y - 0.03, 0.9]], { fill: '#e7c59b', opacity: 0.8 });
+    const cp = svgEl(D, 'clipPath', { id: U + 'odc' }); KIT.poly(cp, P, [[-0.6, Y, 0.25], [1.3, Y, 0.25], [1.3, Y, 0.9], [-0.6, Y, 0.9]], {});
     const sg = svgEl(g, 'g', { opacity: 0.4, 'clip-path': `url(#${U}odc)` }); for (const q of KIT.sunQuads(Y)) if (q.every(p => p[2] > 0.2)) KIT.poly(sg, P, q, { fill: '#FFE9B0' });
     // pencil + eraser + exercise-book corner
     KIT.poly(g, P, [[0.42, Y + 0.002, 0.55], [0.75, Y + 0.002, 0.72], [0.757, Y + 0.002, 0.705], [0.427, Y + 0.002, 0.535]], { fill: '#E8B23A' });
@@ -202,14 +202,23 @@
     [1, -1.45, { hair: 'bun', skin: 'A', top: '#9a4d55' }], [1, -0.65, { hair: 'hood', skin: 'B', top: '#4f5d4a' }], [1, 0.75, { hair: 'braids', skin: 'C', top: '#56607a' }],
     [2, -0.65, { hair: 'short', skin: 'A', top: '#3f4a5c', hairColor: '#6b4a2e' }], [2, 0.75, { hair: 'ponytail', skin: 'B', top: '#c47a4a', hairColor: '#2a1d16' }]];
   KIT.KIDS = KIDS; KIT.ROWS = ROWS;
-  const X_BOARD = 0.55, Z_BOARD = 7.0, X_AISLE = 0.05, Z_END = 1.35;
-  const STEP_W = [0.2, 0.235, 0.235, 0.2, 0.13];
+  const X_BOARD = 0.3, Z_BOARD = 6.9, X_AISLE = 0.05, Z_END = 1.35;
+  const STEP_W = [0.19, 0.205, 0.21, 0.205, 0.19];
   const advAt = t => { let a = 0; STEPS.forEach((s, i) => { a += STEP_W[i] * eIO(lin(t, s - 0.2, s + 0.1)); }); return a; };
-  const herZ = t => mix(Z_BOARD, Z_END, advAt(t));
-  let L = [], shell, dust, T, tL, kids = [], rowL = [], ownV;
+  // her depth is interpolated in inverse depth (screen size grows evenly per step, no lunge)
+  const herZ = t => 1 / mix(1 / Z_BOARD, 1 / Z_END, advAt(t));
+  // lens: starts zoomed in 2x on her at the board (a longer focal length = uniform scale about a fixed origin),
+  // then opens up while she walks so that her on-screen size still grows evenly (a gentle dolly-zoom).
+  const S0 = 1.9;
+  const lensAt = adv => { const q = mix(1 / Z_BOARD, 1 / Z_END, adv), g = mix(S0 / Z_BOARD, 1 / Z_END, adv); return g / q; };
+  let L = [], shell, dust, T, tL, kids = [], rowL = [], ownV, lens, LO;
   SHOT('room', {
-    build(root) {
+    build(root0) {
       const U = 'rm_';
+      lens = document.createElement('div'); lens.style.cssText = 'position:absolute;inset:0;'; root0.appendChild(lens);
+      const root = lens;
+      { const h0 = P(X_BOARD, 1.1, Z_BOARD); LO = [S0 * h0.x / (S0 - 1) - 760 / (S0 - 1), S0 * h0.y / (S0 - 1) - 860 / (S0 - 1)]; } // her chest lands at (760, 860), the chalk line stays in frame
+      lens.style.transformOrigin = `${LO[0].toFixed(1)}px ${LO[1].toFixed(1)}px`;
       const Lb = KIT.layer(root, L, KIT.zc(7.6), 0, 1);
       shell = KIT.buildShell(Lb, P, U);
       const Lf = KIT.layer(root, L, 0.8, 0, 2); KIT.buildFloor(Lf, P, U);
@@ -238,7 +247,7 @@
       const Ld = KIT.layer(root, L, -0.2, 0, 40); dust = KIT.buildDust(Ld, P, U);
       tL = KIT.layer(root, L, 1.6, 0, 5);
       T = CAST.teacher(tL.svg, { shadow: true });
-      const Lo = KIT.layer(root, L, -1.25, 10, 60); ownV = KIT.buildOwnDesk(Lo, P, U);
+      const Lo = KIT.layer(root, L, -1.0, 10, 60); ownV = KIT.buildOwnDesk(Lo, P, U);
       // when does she pass each row? (sampled, deterministic)
       const cross = Z => { for (let t = 3.8; t < 5.4; t += 0.004) if (herZ(t) < Z + 0.35) return t; return 9; };
       kids.forEach(k => { k.tc = cross(ROWS[k.row]); });
@@ -263,7 +272,7 @@
       const gy = mix(-0.55, 0, look) - clamp((2.2 - Z) / 1.5, 0, 0.3) * look;  // (gaze y + = up) down at the printout, then at you (a little down once she is close)
       const blink = Math.pow(Math.sin(Math.PI * lin(t, 3.62, 3.76)), 2) + Math.pow(Math.sin(Math.PI * lin(t, 5.28, 5.38)), 2) * 0;
       T.set({ walk, stride: walking ? 1 : 0, papers: up, headTurn: mix(-0.25, 0, eIO(lin(t, 2.0, 2.45))), headTilt: mix(4, 0, look) - 1.5 * look * clamp(1 - Z / 3),
-        gaze: [0, up > 0.5 ? 0.05 : gy], expr: { suspicious: eOut(lin(t, 3.3, 3.7)) * (1 - 0.4 * lin(t, 4.4, 5.1)), stern: eIO(lin(t, 4.25, 5.15)) },
+        gaze: [0, up > 0.5 ? 0.05 : gy], expr: { suspicious: 0.6 * eOut(lin(t, 3.3, 3.7)), stern: 0.4 * eIO(lin(t, 4.25, 5.15)) },
         glint: Math.exp(-Math.pow((t - 3.34) / 0.07, 2)) + 0.6 * Math.exp(-Math.pow((t - 5.3) / 0.06, 2)), light: mix(0.85, 0.55, adv), blink });
       // occlusion: she stands in front of the rows she has passed
       const hz = KIT.zc(Z); tL.z = hz;
@@ -280,10 +289,14 @@
       // ---- camera: slow push at the board, then creep forward/down while she walks; focus pulls to her ----
       const [dx, dy, dr] = drift(t, 0.7);
       const push = eIO(lin(t, 2.0, 3.9)), recentre = eIO(lin(t, 3.9, 4.9));   // push toward her at the board, then let her come to centre
-      let zoom = 1 + 0.10 * push + 0.05 * eIO(lin(t, 3.9, 5.4));
-      let cy = dy + 30 * push * (1 - recentre) - 28 * eIO(lin(t, 3.9, 5.4)), cx = dx - 60 * push * (1 - recentre);
+      let zoom = 1 + 0.06 * push + 0.04 * eIO(lin(t, 3.9, 5.4));
+      let cy = dy - 28 * eIO(lin(t, 3.9, 5.4)), cx = dx;
       STEPS.forEach((s, i) => { const [a, b] = shake(t, s, 1 + i * 0.9, 0.22); cx += a; cy += b; });
-      const pull = eIO(lin(t, 3.95, 4.9)), focus = mix(KIT.zc(7.6), hz, pull);
+      const pull = eIO(lin(t, 3.55, 4.0)), focus = mix(KIT.zc(7.6), hz, pull);
+      // entry: carry the previous shot's fast upward push, settling in 0.15 s with a fading blur
+      const ent = 1 - eOut(lin(t, 2.0, 2.15)); cy += 90 * ent;
+      lens.style.transform = `scale(${lensAt(adv).toFixed(4)})`;
+      lens.style.filter = ent > 0.02 ? `blur(${(10 * ent).toFixed(1)}px)` : 'none';
       CAM.apply(L, { x: cx, y: cy, zoom, rot: dr, focus, dof: 2.4 });
       tL.el.style.transform = `translate(${cx.toFixed(2)}px, ${cy.toFixed(2)}px) rotate(${dr.toFixed(3)}deg) scale(${zoom.toFixed(4)})`;
     }

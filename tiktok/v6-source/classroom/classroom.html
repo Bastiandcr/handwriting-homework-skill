@@ -26,7 +26,7 @@ svg { position: absolute; left: 0; top: 0; overflow: visible; }
 .say { position: absolute; left: 60px; right: 60px; top: 1330px; text-align: center; font-family: IDB; font-size: 84px; line-height: 1.05;
   color: #fff; text-shadow: 0 4px 18px rgba(0,0,0,.55); letter-spacing: -0.5px; }
 .say .w { display: inline-block; margin: 0 .12em; opacity: 0; }
-.say .red { color: var(--red); }
+.say .red { color: var(--yel); }   /* red is reserved for the pen, the circles and the 6 */
 .placeholder { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #9aa; font: 48px IDS; background: #142019; }
 </style></head>
 <body><div id="stage"></div>
@@ -64,8 +64,8 @@ for (const id of Object.keys(SH)) {
   const r = document.createElement('div'); r.className = 'shot'; r.id = 's_' + id; $('stage').appendChild(r); roots[id] = r;
   if (SHOTS[id]) SHOTS[id].build(r); else r.innerHTML = `<div class="placeholder">${id}</div>`;
 }
-function sayWords(el, t, a, b) {
-  const ws = [...el.children]; el.style.opacity = t >= a - 0.05 && t < b + 0.35 ? 1 : 0;
+function sayWords(el, t, a, b, end = 99) {
+  const ws = [...el.children]; el.style.opacity = t >= a - 0.05 && t < Math.min(b + 0.35, end) ? 1 : 0;
   ws.forEach((w, i) => { const t0 = mix(a, b, i / ws.length) - 0.04; const k = eOut(lin(t, t0, t0 + 0.12));
     w.style.opacity = k; w.style.transform = `translateY(${(1 - k) * 18}px) scale(${0.94 + 0.06 * k})`; });
 }
@@ -77,7 +77,7 @@ window.render = function (t) {
   const fr = Math.round(t * 30); $('grain').style.transform = `translate(${(fr*37)%40-20}px,${(fr*53)%40-20}px)`;
   $('grain').style.opacity = t < SH.chat[1] - 0.1 ? 0.03 : 0.08;
   $('vig').style.opacity = t < SH.room[0] ? 0 : (t >= SH.ecu[0] && t < SH.ecu[1]) ? 0.35 : clamp(0.5 + 0.45 * lin(t, 3.9, 5.4));
-  sayWords($('say1'), t, SAY.a[0], SAY.a[1]); sayWords($('say2'), t, SAY.b[0], SAY.b[1]);
+  sayWords($('say1'), t, SAY.a[0], SAY.a[1], SH.face[1]); sayWords($('say2'), t, SAY.b[0], SAY.b[1], SH.ecu[1]);
 };
 window.ready = document.fonts.ready.then(() => new Promise(r => setTimeout(r, 50)));
 </script>

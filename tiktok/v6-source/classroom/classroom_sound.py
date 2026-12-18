@@ -143,7 +143,7 @@ def track(v4, teacher):
     put(bm, WHIP, -5); put(whoosh(0.35, 600, 7000), WHIP - 0.03, -24); put(gasp_synth(1.3), WHIP, -14)   # BOOM, whip, "Ohhh"
     put(scribble(0.18, 1500, 6000, 6.0), SIX, -15)                       # the 6, slammed
     put(bm, SIX + 0.18, -3); put(thump(55, 0.6, 0.12, 0.6), SIX + 0.18, -11); put(slap(), SIX + 0.18, -16)
-    put(scribble(0.6, 2000, 7000, 8.5), 10.60, -24)                      # "Ungenügend." written
+    put(scribble(0.6, 2000, 7000, 8.5), 10.75, -24)                      # "Ungenügend." written
     d2 = drone(2.4); d2 *= np.linspace(1, 0, len(d2)) ** 1.2; put(d2, SIX + 0.2, -23)
     rt = lp(np.cumsum(noise(11.0)) * 0.02, 900); rt = rt - lp(rt, 60); rt /= np.abs(rt).max()   # room tone
     rt[int((8.0 - 2.0) * SR):int((8.1 - 2.0) * SR)] *= 0.25
