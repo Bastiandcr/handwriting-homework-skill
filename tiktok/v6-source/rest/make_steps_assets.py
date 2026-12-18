@@ -41,7 +41,9 @@ def big(a, col, name, scale=8):
     al = al.resize((w * scale, h * scale), Image.BICUBIC).filter(ImageFilter.GaussianBlur(scale * 0.38))
     al = al.point(lambda v: 0 if v < 100 else min(255, int((v - 100) * 3.2)))   # re-threshold: smooth ink edge
     al = al.filter(ImageFilter.GaussianBlur(1.2))
-    o = Image.new('RGBA', al.size, col + (0,)); o.putalpha(al); o.save(f'{OUT}/{name}.png'); return o.size
+    o = Image.new('RGBA', al.size, col + (0,)); o.putalpha(al); o.save(f'{OUT}/{name}.png')
+    bb = al.point(lambda v: 255 if v > 80 else 0).getbbox()   # ink box: for matching size and baseline in the close-up
+    return list(o.size) + list(bb)
 eh = {}
 for k, cid in (('e', 30), ('h', 5)):
     sl = objs[cid - 1]; y0, y1, x0, x1 = sl[0].start - 4, sl[0].stop + 4, sl[1].start - 4, sl[1].stop + 4

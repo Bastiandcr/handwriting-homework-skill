@@ -270,7 +270,7 @@ function build() {
   const Q = [['FACH', ['Deutsch', 'Englisch', 'Biologie'], 0], ['KLASSE', ['8', '10', '12'], 1], ['STIL', ['ordentlich', 'locker', 'schnell'], 0], ['LÄNGE', ['1 Seite', '2 Seiten'], 0]];
   D.qs = Q.map(([lab, opts, sel], qi) => { const r = mk('div', 'qrow', $('qrows')); r.style.top = (470 + qi * 140) + 'px'; mk('div', 'qlab', r, lab);
     const os = opts.map(o => mk('span', 'opt', r, o)); return { el: r, os, sel, txt: opts[sel] }; });
-  D.taps = [29.55, 29.82, 30.09, 30.36];
+  D.taps = [29.66, 29.86, 30.06, 30.26];   // compressed: card arrives 29.30, all answers before the whip at 30.85
   // S3 page ink lines (time-lapse) from page.json
   const P = PAGE; D.ink = [];
   let tot = 0; P.lines.forEach(l => tot += (l.x1 - l.x0) + 90);
@@ -281,9 +281,13 @@ function build() {
     D.ink.push({ el: d, l, a, b, top, y: P.y0 + l.k * P.pitch }); });
   // close-up letters
   const F = 7 / 8; // 8x upscaled png, shown at 7 css px per source px
-  [['tHe', 'eh_heft_e'], ['tGe', 'eh_gen_e'], ['tHh', 'eh_heft_h'], ['tGh', 'eh_gen_h']].forEach(([id, f]) => {
-    const [w, h] = P.eh[f.slice(3)]; const im = mk('img', '', $(id)); im.src = 'sa/' + f + '.png';
-    im.style.width = (w * F) + 'px'; im.style.height = (h * F) + 'px'; im.style.left = (200 - w * F / 2) + 'px'; im.style.top = (350 + 30 - h * F) + 'px'; });
+  // each generated glyph is scaled to the book glyph's ink height (x-height for e, ascender for h);
+  // both sit with their ink bottom on the tile's ruled line (y 350), centred on their ink
+  [['tHe', 'eh_heft_e', 'heft_e'], ['tGe', 'eh_gen_e', 'heft_e'], ['tHh', 'eh_heft_h', 'heft_h'], ['tGh', 'eh_gen_h', 'heft_h']].forEach(([id, f, ref]) => {
+    const [w, h, x0, y0, x1, y1] = P.eh[f.slice(3)], R = P.eh[ref]; const s = F * (R[5] - R[3]) / (y1 - y0);
+    const im = mk('img', '', $(id)); im.src = 'sa/' + f + '.png';
+    im.style.width = (w * s) + 'px'; im.style.height = (h * s) + 'px';
+    im.style.left = (200 - (x0 + x1) / 2 * s) + 'px'; im.style.top = (350 - y1 * s) + 'px'; });
 }
 
 function measure() {
@@ -413,9 +417,9 @@ function renderS1(t) {
 function renderS2(t) {
   $('s2cam').style.transform = `scale(${(1 + 0.03 * eio(prog(t, B2, B3 - B2))).toFixed(4)})`;
   // part A: page, scan, letters fly into their groups, stamp
-  const outA = eio(prog(t, 28.90, 0.20));
+  const outA = eio(prog(t, 29.28, 0.18));   // stamp stays fully visible until ~29.3
   const shake = t > T_STAMP ? 18 * Math.exp(-(t - T_STAMP) * 8) * Math.sin((t - T_STAMP) * 64) : 0;
-  show($('partA'), t < 29.12);
+  show($('partA'), t < 29.48);
   tf($('partA'), { x: shake, y: -300 * outA + shake * 0.5, o: 1 - outA });
   const bx = prog(t, 25.55, 0.85); $('beam').style.left = (bx * 972 - 4) + 'px'; $('beam').style.opacity = (bx > 0 && bx < 1) ? 1 : 0;
   D.cells.forEach(c => { const k = eo(prog(t, 26.30 + c.i * 0.045, 0.40)); tf(c.el, { y: (1 - k) * 30, s: lerp(.94, 1, k), o: k }); });
@@ -444,24 +448,24 @@ function renderS2(t) {
     const R = lerp(300, 470, k), ex = 515 + Math.cos(a) * R * 1.25, ey = 880 + Math.sin(a) * R * 0.62;
     show(b, d >= 0 && d < 0.32); b.style.width = lerp(70, 20, k) + 'px'; tf(b, { x: ex, y: ey - 6, r: a * 180 / Math.PI, o: 1 - k }); });
   // subtitles
-  const sa = eio(prog(t, 28.92, 0.16)), sb = eo(prog(t, 29.06, 0.24));
+  const sa = eio(prog(t, 29.26, 0.14)), sb = eo(prog(t, 29.38, 0.22));
   tf($('sub2a'), { y: -24 * sa, o: 1 - sa }); tf($('sub2b'), { y: 24 * (1 - sb), o: sb });
   // part B: Claude asks (card carries its rows), finger taps the answers
-  const inB = eo5(prog(t, 29.00, 0.40));
-  show($('partB'), t > 28.98);
-  tf($('partB'), { y: 420 * (1 - inB), o: prog(t, 29.00, 0.05) });
+  const inB = eo5(prog(t, 29.30, 0.36));
+  show($('partB'), t > 29.29);
+  tf($('partB'), { y: 420 * (1 - inB), o: prog(t, 29.30, 0.05) });
   D.qs.forEach((q, i) => q.os.forEach((o, j) => {
     const on = j === q.sel && t >= D.taps[i]; o.classList.toggle('sel', on);
     const want = on ? q.os[j]._t || (q.os[j]._t = o.textContent) : (q.os[j]._t || o.textContent);
     o.textContent = on ? want + ' ✓' : want;
     const d = t - D.taps[i]; o.style.transform = `scale(${on ? (1 + 0.16 * Math.exp(-d * 8) * Math.cos(d * 26)).toFixed(3) : 1})`; }));
-  const goOn = t >= 30.46, go = $('go'); go.style.background = goOn ? '#1B1B18' : '#CFC9BC';
-  const gd = t - 30.66; go.style.transform = `scale(${(goOn ? 1 + 0.05 * Math.exp(-(t - 30.46) * 7) * Math.sin((t - 30.46) * 22) : 1) * press(t, 30.66)})`;
+  const goOn = t >= 30.36, go = $('go'); go.style.background = goOn ? '#1B1B18' : '#CFC9BC';
+  const gd = t - 30.66; go.style.transform = `scale(${(goOn ? 1 + 0.05 * Math.exp(-(t - 30.36) * 7) * Math.sin((t - 30.36) * 22) : 1) * press(t, 30.54)})`;
   // finger: chip to chip, then the button
-  const h = $('hand2'), pts = D.qs.map(q => [q.tx, q.ty]).concat([[480, 1080]]), taps = D.taps.concat([30.66]);
-  let hx = pts[0][0] + 60, hy = pts[0][1] + 160, ho = prog(t, 29.28, 0.12);
-  { const k = eo(prog(t, 29.28, 0.22)); hx = lerp(pts[0][0] + 60, pts[0][0], k); hy = lerp(pts[0][1] + 160, pts[0][1], k); }
-  for (let i = 1; i < pts.length; i++) { const a = taps[i] - 0.22; if (t > a) { const k = eio(prog(t, a, 0.18)); hx = lerp(pts[i - 1][0], pts[i][0], k); hy = lerp(pts[i - 1][1], pts[i][1], k) - Math.sin(k * Math.PI) * 26; } }
+  const h = $('hand2'), pts = D.qs.map(q => [q.tx, q.ty]).concat([[480, 1080]]), taps = D.taps.concat([30.54]);
+  let hx = pts[0][0] + 60, hy = pts[0][1] + 160, ho = prog(t, 29.46, 0.10);
+  { const k = eo(prog(t, 29.46, 0.18)); hx = lerp(pts[0][0] + 60, pts[0][0], k); hy = lerp(pts[0][1] + 160, pts[0][1], k); }
+  for (let i = 1; i < pts.length; i++) { const a = taps[i] - 0.17; if (t > a) { const k = eio(prog(t, a, 0.15)); hx = lerp(pts[i - 1][0], pts[i][0], k); hy = lerp(pts[i - 1][1], pts[i][1], k) - Math.sin(k * Math.PI) * 26; } }
   let hs = 1; taps.forEach(tt => hs *= press(t, tt));
   handAt(h, hx, hy, hs, ho);
   let rt = taps[0], ri = 0; taps.forEach((tt, i) => { if (t >= tt - 0.02) { rt = tt; ri = i; } });
