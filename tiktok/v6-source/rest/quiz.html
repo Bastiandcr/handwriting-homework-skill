@@ -139,9 +139,10 @@ function draw(S,t){
     bAs=1+0.22*pulse(t,V.welche,.42); bBs=1+0.22*pulse(t,V.welche+.2,.42);
   } else if(!inEnd){
     // AB: cards enter (A from right, B from left), 60 ms apart, carried with their badges
-    const uA=eo5(prog(t,36.60,37.05)), uB=eo5(prog(t,36.66,37.11));
-    A={x:lerp(1000,0,uA),y:0,r:lerp(4,0,uA),o:1};
-    B={x:lerp(-1000,0,uB),y:0,r:lerp(-4,0,uB),o:1};
+    // at 36.60 both cards are already ~20 % in frame (no empty-board frame after the white close-up), then glide in
+    const uA=eo5(prog(t,36.60,37.05)), uB=eo5(prog(t,36.60,37.12));
+    A={x:lerp(825,0,uA),y:0,r:lerp(3,0,uA),o:1};
+    B={x:lerp(-795,0,uB),y:0,r:lerp(-3,0,uB),o:1};
     qs=1+0.03*eio(prog(t,36.9,38.5))+0.015*eio(prog(t,38.5,39.95));
     bAs=1+0.25*pulse(t,V.ab_A-.02,.42); bBs=1+0.25*pulse(t,V.ab_B-.02,.42);
     // reveal: red KI stamp slams on B at 38.55; B card jolts
