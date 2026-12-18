@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8">
+<!-- v6 classroom scene (13.0 s). Harness: timing, shot switching, global grain/vignette/teacher subtitles.
+     Each shot lives in shots/<id>.js and registers itself with SHOT(). See STYLE.md. -->
+<style>
+@font-face { font-family: Kalam; src: url(../kalam-700.woff2) format('woff2'); font-weight: 700; }
+@font-face { font-family: Caveat; src: url(../caveat-600.woff2) format('woff2'); font-weight: 600; }
+@font-face { font-family: Indie; src: url(indieflower-latin.woff2) format('woff2'); }
+@font-face { font-family: Indie; src: url(indieflower.woff2) format('woff2'); unicode-range: U+0100-024F, U+1E00-1EFF; }
+@font-face { font-family: IDB; src: url('file:///usr/share/fonts/opentype/inter/InterDisplay-Black.otf'); }
+@font-face { font-family: IDS; src: url('file:///usr/share/fonts/opentype/inter/InterDisplay-SemiBold.otf'); }
+:root { --board: #2E4A3E; --chalk: #EEF1EA; --paper: #FDFDFB; --yel: #F7D94C; --red: #E8413A; --ink: #1B1B18;
+  --printink: #1E2A55; --wall: #D9D2BF; --wall-s: #7F8C80; --wood: #B98A5E; --wood-s: #5B4636;
+  --skinA: #E9B999; --skinA-s: #9C6E5C; --skinB: #D9A47F; --skinB-s: #8A5C47; --skinC: #8D5B3E; --skinC-s: #4B2F22;
+  --hair: #3A2A22; --hair-s: #1C1512; --grey: #8C857C; --cardigan: #2F4F4A; --cardigan-s: #18292A;
+  --blouse: #EDE6D6; --blouse-s: #9AA095; --hoodie: #B9BDB6; --sun: #FFE9B0; --amb: #1E3A36; --dark: #0E1714; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1080px; height: 1920px; overflow: hidden; background: var(--dark); }
+#stage { position: absolute; inset: 0; overflow: hidden; }
+.shot { position: absolute; inset: 0; overflow: hidden; display: none; }
+.layer { position: absolute; inset: 0; width: 1080px; height: 1920px; }
+svg { position: absolute; left: 0; top: 0; overflow: visible; }
+#grain { position: absolute; inset: -40px; pointer-events: none; opacity: .07; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='240' height='240' filter='url(%23n)'/></svg>"); }
+#vig { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 75% 62% at 50% 45%, transparent 45%, rgba(6,12,10,.85) 100%); }
+.say { position: absolute; left: 60px; right: 60px; top: 1330px; text-align: center; font-family: IDB; font-size: 84px; line-height: 1.05;
+  color: #fff; text-shadow: 0 4px 18px rgba(0,0,0,.55); letter-spacing: -0.5px; }
+.say .w { display: inline-block; margin: 0 .12em; opacity: 0; }
+.say .red { color: var(--red); }
+.placeholder { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #9aa; font: 48px IDS; background: #142019; }
+</style></head>
+<body><div id="stage"></div>
+<div id="grain"></div><div id="vig"></div>
+<div class="say" id="say1"><span class="w">Das</span><span class="w">ist</span><span class="w">nicht</span><span class="w">…</span></div>
+<div class="say" id="say2"><span class="w">…deine</span><span class="w red">Handschrift.</span></div>
+<script src="lib.js"></script>
+<script>
+const SHOTS = {};
+function SHOT(id, def) { SHOTS[id] = def; }
+// the scene's clock (intro-local seconds); every shot module reads these
+const SH = { chat: [0.00, 2.05], room: [2.00, 5.40], desk: [5.40, 6.60], face: [6.60, 8.00], ecu: [8.00, 9.00], klass: [9.00, 10.10], grade: [10.10, 13.00] };
+const STEPS = [3.95, 4.25, 4.55, 4.85, 5.15];   // her heels
+const SAY = { a: [6.75, 7.80], b: [8.08, 8.95] };
+const SLAP = 5.55, SIX = 10.20;
+const SHEET_TEXT = {
+  meta: ['Deutsch · Hausaufgabe', 'Klasse 10'],
+  title: 'Erörterung: Ist Richter Adam eine komische Figur?',
+  paras: [
+    'In Heinrich von Kleists Lustspiel „Der zerbrochne Krug“ steht Dorfrichter Adam im Mittelpunkt der Handlung. Im Folgenden wird erörtert, ob Adam in erster Linie als komische Figur zu verstehen ist oder ob seine Darstellung darüber hinausgeht.',
+    'Für die Einordnung als komische Figur spricht zunächst sein ungeschicktes Verhalten. Adam verstrickt sich zunehmend in Widersprüche, erfindet immer neue Ausreden und versucht vergeblich, die Wahrheit zu verschleiern. Gerade dadurch entstehen zahlreiche komische Situationen.',
+    'Andererseits zeigt Adam auch bedenkliche Charakterzüge. Er missbraucht sein Amt als Richter, um seine eigene Schuld zu vertuschen, und setzt dabei andere Figuren unter Druck. Damit wird deutlich, dass Kleist nicht nur unterhalten, sondern auch Machtmissbrauch kritisieren möchte.',
+    'Zusammenfassend lässt sich festhalten, dass Adam zwar viele komische Züge aufweist, seine Figur jedoch deutlich vielschichtiger ist. Gerade die Verbindung von Komik und Ernst macht ihn zu einer der spannendsten Figuren des Stücks.'],
+};
+</script>
+<script src="cast.js" onerror="window.CAST_MISSING=1"></script>
+<script src="shots/chat.js" onerror="0"></script>
+<script src="shots/room.js" onerror="0"></script>
+<script src="shots/desk.js" onerror="0"></script>
+<script src="shots/face.js" onerror="0"></script>
+<script src="shots/klass.js" onerror="0"></script>
+<script>
+const roots = {};
+for (const id of Object.keys(SH)) {
+  const r = document.createElement('div'); r.className = 'shot'; r.id = 's_' + id; $('stage').appendChild(r); roots[id] = r;
+  if (SHOTS[id]) SHOTS[id].build(r); else r.innerHTML = `<div class="placeholder">${id}</div>`;
+}
+function sayWords(el, t, a, b) {
+  const ws = [...el.children]; el.style.opacity = t >= a - 0.05 && t < b + 0.35 ? 1 : 0;
+  ws.forEach((w, i) => { const t0 = mix(a, b, i / ws.length) - 0.04; const k = eOut(lin(t, t0, t0 + 0.12));
+    w.style.opacity = k; w.style.transform = `translateY(${(1 - k) * 18}px) scale(${0.94 + 0.06 * k})`; });
+}
+window.render = function (t) {
+  for (const id of Object.keys(SH)) {
+    const [a, b] = SH[id]; const on = t >= a && t < b; roots[id].style.display = on ? 'block' : 'none';
+    if (on && SHOTS[id]) SHOTS[id].render(t - a, t);
+  }
+  const fr = Math.round(t * 30); $('grain').style.transform = `translate(${(fr*37)%40-20}px,${(fr*53)%40-20}px)`;
+  $('grain').style.opacity = t < SH.chat[1] - 0.1 ? 0.03 : 0.08;
+  $('vig').style.opacity = t < SH.room[0] ? 0 : (t >= SH.ecu[0] && t < SH.ecu[1]) ? 0.35 : clamp(0.5 + 0.45 * lin(t, 3.9, 5.4));
+  sayWords($('say1'), t, SAY.a[0], SAY.a[1]); sayWords($('say2'), t, SAY.b[0], SAY.b[1]);
+};
+window.ready = document.fonts.ready.then(() => new Promise(r => setTimeout(r, 50)));
+</script>
+</body></html>
