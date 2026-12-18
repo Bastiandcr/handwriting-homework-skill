@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<!-- v6 quiz scenes: HOOK (0.00-4.90), AB (36.60-39.95), END (39.95-45.90). window.render(t), t = absolute video seconds.
+     Contract: rest/SPEC.md. Pages: quiz_assets/pageA.png, pageB.png (made by make_quiz_pages.py). -->
+<style>
+@font-face{font-family:IDB;src:url('file:///usr/share/fonts/opentype/inter/InterDisplay-Black.otf')}
+@font-face{font-family:IDX;src:url('file:///usr/share/fonts/opentype/inter/InterDisplay-ExtraBold.otf')}
+@font-face{font-family:IDS;src:url('file:///usr/share/fonts/opentype/inter/InterDisplay-SemiBold.otf')}
+@font-face{font-family:Kalam;src:url('../kalam-700.woff2') format('woff2');font-weight:700}
+:root{--board:#2E4A3E;--chalk:#EEF1EA;--paper:#FDFDFB;--yel:#F7D94C;--red:#E8413A;--ink:#1B1B18}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1080px;height:1920px;overflow:hidden;background:#000}
+.stage{position:absolute;left:0;top:0;width:1080px;height:1920px;overflow:hidden;color:var(--chalk);font-family:IDB}
+.abs{position:absolute;left:0;top:0}
+.bg{position:absolute;left:0;top:0;width:1080px;height:1920px;transform-origin:540px 900px}
+.vig{position:absolute;inset:0;background:radial-gradient(ellipse 80% 65% at 50% 42%,rgba(0,0,0,0) 55%,rgba(8,16,13,.55) 100%)}
+.layer{position:absolute;left:0;top:0;width:1080px;height:1920px;transform-origin:540px 900px}
+.card{position:absolute;width:950px;border-radius:20px;background:var(--paper);
+  box-shadow:0 26px 50px rgba(5,12,9,.45),0 4px 10px rgba(5,12,9,.3);transform-origin:50% 50%}
+.card img{display:block;width:950px;border-radius:20px}
+.badge{position:absolute;left:-4px;top:-112px;width:96px;height:96px;border-radius:50%;background:var(--paper);color:var(--ink);
+  font-family:IDB;font-size:62px;line-height:96px;text-align:center;box-shadow:0 10px 24px rgba(0,0,0,.35)}
+.cap{position:absolute;left:0;width:1080px;text-align:center;font-family:IDB;color:var(--chalk);
+  text-shadow:0 6px 22px rgba(0,0,0,.45);line-height:1.06;letter-spacing:-.5px}
+.hl{display:inline-block;padding:0 .16em;border-radius:.14em;line-height:1.12}
+.hy{background:var(--yel);color:var(--ink);text-shadow:none}
+.hr{background:var(--red);color:#fff;text-shadow:none}
+.sub{font-family:IDX;font-size:56px;color:var(--chalk)}
+.stamp{position:absolute;width:224px;height:132px;border:10px solid var(--red);border-radius:20px;color:var(--red);
+  font-family:IDB;font-size:100px;line-height:112px;text-align:center;letter-spacing:4px;background:rgba(253,253,251,.82);
+  box-shadow:0 10px 24px rgba(0,0,0,.25)}
+.chalkword{position:absolute;font-family:Kalam;font-weight:700;color:var(--yel);font-size:96px;line-height:1;
+  text-shadow:0 0 1px rgba(247,217,76,.6)}
+.pill{position:absolute;border-radius:999px;background:var(--yel);color:var(--ink);font-family:IDB;text-align:center}
+.chip{position:absolute;border-radius:999px;background:rgba(14,26,21,.55);border:2px solid rgba(238,241,234,.25);
+  color:var(--chalk);font-family:IDS;text-align:center}
+</style></head>
+<body>
+<div id="root"></div>
+<script>
+const W=1080,H=1920;
+const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+const prog=(t,a,b)=>clamp((t-a)/(b-a));
+const lerp=(a,b,u)=>a+(b-a)*u;
+const eo=u=>1-Math.pow(1-u,3);                 // ease-out cubic
+const eo5=u=>1-Math.pow(1-u,5);
+const eio=u=>u<.5?4*u*u*u:1-Math.pow(-2*u+2,3)/2;
+const eback=(u,k=1.6)=>{const c3=k+1;return 1+c3*Math.pow(u-1,3)+k*Math.pow(u-1,2);};
+// damped pulse 0..1..0 used for emphasis (scale = 1 + amp*pulse)
+const pulse=(t,t0,d=.45)=>{const u=(t-t0)/d;if(u<0||u>1)return 0;return Math.sin(u*Math.PI)*Math.pow(1-u,.6);};
+const mk=(tag,cls,par,html)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(html!=null)e.innerHTML=html;par.appendChild(e);return e;};
+const ST=(e,{x=0,y=0,s=1,r=0,o})=>{e.style.transform=`translate(${x}px,${y}px) rotate(${r}deg) scale(${s})`;if(o!=null)e.style.opacity=o;};
+
+// ---------- voice word times (absolute s), from ../voice6/timing.json + SPEC offsets
+const V={ich:.82,ki:2.739,welche:3.10,schreibs:3.70,
+  und:36.72,ab_A:37.17,ab_oder:37.41,ab_B:37.88,abEnd:38.12,bwar:38.57,bwarKI:39.57,
+  skill:40.36,kostenlos:40.94,auf:41.95,github:42.26,link:43.07,profil:43.58,lasst:44.27,stern:45.28};
+
+// ---------- card rest poses (stage px)
+const CARD={A:{x:65,y:590,r:-.5},B:{x:35,y:1065,r:.45}};  // B card right edge text < 930 px (right 150 px free below y 900)
+
+const GH='<svg viewBox="0 0 16 16" width="100%" height="100%"><path fill="#EEF1EA" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>';
+const STAR_D='M50 4 L62.4 36.2 L96.6 38.6 L70.2 60.4 L78.6 93.8 L50 75.4 L21.4 93.8 L29.8 60.4 L3.4 38.6 L37.6 36.2 Z';
+const BUBBLE='<svg viewBox="0 0 64 60" width="62" height="58" style="vertical-align:-8px;margin-left:14px"><path d="M8 4h48a6 6 0 0 1 6 6v28a6 6 0 0 1-6 6H28l-14 12v-12H8a6 6 0 0 1-6-6V10a6 6 0 0 1 6-6z" fill="#F7D94C"/><circle cx="20" cy="24" r="4" fill="#1B1B18"/><circle cx="32" cy="24" r="4" fill="#1B1B18"/><circle cx="44" cy="24" r="4" fill="#1B1B18"/></svg>';
+const PIN='<svg viewBox="0 0 24 24" width="46" height="46" style="vertical-align:-8px;margin-right:12px"><path fill="#F7D94C" d="M14.5 2.5l7 7-2.2.6-3.6 3.6.4 4.6-1.9 1.9-4-4-5.2 5.2-1.1-1.1 5.2-5.2-4-4 1.9-1.9 4.6.4 3.6-3.6z"/></svg>';
+
+function build(root){
+  const S={};
+  const st=mk('div','stage',root);
+  S.st=st;
+  S.bg=mk('img','bg',st); S.bg.src='../board.png';
+  mk('div','vig',st);
+
+  // ===== quiz layer (cards + badges + stamp)
+  const q=S.q=mk('div','layer',st);
+  for(const k of ['A','B']){
+    const c=mk('div','card',q); c.style.left=CARD[k].x+'px'; c.style.top=CARD[k].y+'px';
+    const im=mk('img','',c); im.src=`quiz_assets/page${k}.png`;
+    const b=mk('div','badge',c,k);
+    S['c'+k]=c; S['b'+k]=b;
+  }
+  // reveal marks
+  S.stamp=mk('div','stamp',S.cB,'KI'); S.stamp.style.left='640px'; S.stamp.style.top='-52px';
+  S.ich=mk('div','chalkword',S.cA,'ICH'); S.ich.style.left='118px'; S.ich.style.top='-118px';
+  S.ichLine=mk('div','',S.cA); S.ichLine.style.cssText='position:absolute;left:112px;top:-22px;width:205px;height:9px;border-radius:5px;background:#F7D94C;transform-origin:0 50%';
+
+  // ===== captions (one at a time)
+  const capL=S.capL=mk('div','layer',st);
+  S.cap1=mk('div','cap',capL,'Eine davon hab <span class="hl hy" id="w_ich">ICH</span><br>geschrieben, die andere<br>eine <span class="hl hr" id="w_ki">KI</span>.');
+  S.cap1.style.top='130px'; S.cap1.style.fontSize='84px';
+  S.wIch=S.cap1.querySelector('#w_ich'); S.wKi=S.cap1.querySelector('#w_ki');
+  S.cap2=mk('div','cap',capL,'<div style="font-size:150px;letter-spacing:-2px"><span id="q_a">A</span> oder <span id="q_b">B</span>?</div>');
+  S.cap2.style.top='140px';
+  S.qa=S.cap2.querySelector('#q_a'); S.qb=S.cap2.querySelector('#q_b');
+  [S.qa,S.qb].forEach(e=>{e.style.display='inline-block';});
+  S.cap2sub=mk('div','cap sub',capL,'Schreib’s in die Kommentare'+BUBBLE); S.cap2sub.style.top='318px';
+  S.capUnd=mk('div','cap',capL,'Und?'); S.capUnd.style.top='160px'; S.capUnd.style.fontSize='150px';
+  S.capRev=mk('div','cap',capL,'B war die <span class="hl hr">KI</span>.'); S.capRev.style.top='170px'; S.capRev.style.fontSize='120px';
+
+  // ===== end card
+  const e=S.end=mk('div','layer',st);
+  S.ghIcon=mk('div','',e,GH); S.ghIcon.style.cssText='position:absolute;left:470px;top:190px;width:140px;height:140px';
+  S.l1=mk('div','cap',e,'Skill <span class="hl hy" id="w_kost">kostenlos</span>'); S.l1.style.top='380px'; S.l1.style.fontSize='122px';
+  S.wKost=S.l1.querySelector('#w_kost');
+  S.l2=mk('div','cap',e,'auf GitHub'); S.l2.style.top='528px'; S.l2.style.fontSize='122px';
+  S.chip=mk('div','chip',e,'github.com/Bastiandcr/handwriting-homework-skill');
+  S.chip.style.cssText+=';left:110px;top:700px;width:860px;height:66px;line-height:62px;font-size:31px';
+  S.starWrap=mk('div','',e); S.starWrap.style.cssText='position:absolute;left:390px;top:790px;width:300px;height:300px';
+  S.rays=[];
+  for(let i=0;i<10;i++){const r=mk('div','',S.starWrap);r.style.cssText='position:absolute;left:142px;top:142px;width:16px;height:16px;border-radius:8px;background:#F7D94C';S.rays.push(r);}
+  S.starWrap.insertAdjacentHTML('beforeend',`<svg viewBox="0 0 100 100" width="300" height="300" style="position:absolute;left:0;top:0;overflow:visible">
+     <path id="sfill" d="${STAR_D}" fill="#F7D94C" stroke="#F7D94C" stroke-width="5" stroke-linejoin="round"/>
+     <path id="sline" d="${STAR_D}" fill="none" stroke="#EEF1EA" stroke-width="5" stroke-linejoin="round" stroke-dasharray="6 7"/></svg>`);
+  S.sfill=S.starWrap.querySelector('#sfill'); S.sline=S.starWrap.querySelector('#sline');
+  S.starTxt=mk('div','cap',e,'Stern da lassen'); S.starTxt.style.cssText+=';top:1104px;font-size:46px;font-family:IDX;color:#F7D94C';
+  S.pill=mk('div','pill',e,'Link im Profil'); S.pill.style.cssText+=';left:170px;top:1195px;width:740px;height:136px;line-height:136px;font-size:86px;box-shadow:0 16px 34px rgba(0,0,0,.35)';
+  S.pin=mk('div','cap',e,PIN+'Anleitung im<br>angepinnten Kommentar'); S.pin.style.cssText+=';top:1362px;font-size:52px;font-family:IDX;line-height:1.18';
+  return S;
+}
+
+// ---------- per-frame
+function draw(S,t){
+  const inHook=t<10, inEnd=t>=39.95;
+  // background: slow drift, always moving
+  const P=2*Math.PI/45.9;  // periodic in the video length, so the loop seam has the same board position
+  ST(S.bg,{s:1.06+0.02*Math.sin(P*2*t),x:7*Math.sin(P*3*t),y:-9*Math.sin(P*4*t)});
+
+  // ---------------- quiz cards
+  let qVis=true, qx=0,qy=0,qs=1,qo=1;
+  let A={x:0,y:0,r:0,o:1}, B={x:0,y:0,r:0,o:1};
+  let bAs=1,bBs=1, stampO=0,stampS=1,stampR=-9, ichClip=0, ichLineS=0;
+  if(inHook){
+    // frame 0 is complete; cards settle from a slight offset/tilt, camera pushes in slowly from frame 1
+    const uA=eo(prog(t,0,1.5)), uB=eo(prog(t,0.08,1.6));
+    A={x:lerp(26,0,uA),y:lerp(-12,0,uA),r:lerp(-1.1,0,uA),o:1};
+    B={x:lerp(-22,0,uB),y:lerp(14,0,uB),r:lerp(1.0,0,uB),o:1};
+    A.y+=-10*eio(prog(t,0,4.9)); B.y+=10*eio(prog(t,0,4.9));   // parallax drift apart
+    qs=1+0.045*(1-Math.pow(1-prog(t,0,4.9),1.6));
+    bAs=1+0.22*pulse(t,V.welche,.42); bBs=1+0.22*pulse(t,V.welche+.2,.42);
+  } else if(!inEnd){
+    // AB: cards enter (A from right, B from left), 60 ms apart, carried with their badges
+    const uA=eo5(prog(t,36.60,37.05)), uB=eo5(prog(t,36.66,37.11));
+    A={x:lerp(1000,0,uA),y:0,r:lerp(4,0,uA),o:1};
+    B={x:lerp(-1000,0,uB),y:0,r:lerp(-4,0,uB),o:1};
+    qs=1+0.03*eio(prog(t,36.9,38.5))+0.015*eio(prog(t,38.5,39.95));
+    bAs=1+0.25*pulse(t,V.ab_A-.02,.42); bBs=1+0.25*pulse(t,V.ab_B-.02,.42);
+    // reveal: red KI stamp slams on B at 38.55; B card jolts
+    const su=prog(t,38.53,38.75);
+    stampO=t<38.53?0:1; stampS=lerp(2.4,1,eback(su,1.2)); stampR=lerp(-18,-9,eo(su));
+    const jolt=t>=38.60&&t<38.80?Math.sin((t-38.60)/0.2*Math.PI*3)*(1-(t-38.60)/0.2):0;
+    B.y+=10*jolt; B.r+=0.6*jolt;
+    // A: "ICH" written in yellow chalk 38.85-39.25, underline after
+    ichClip=eio(prog(t,38.85,39.22)); ichLineS=eo(prog(t,39.18,39.42));
+    bAs*=1+0.12*pulse(t,38.85,.4);
+  } else {
+    // END: quiz leaves upward while the end card arrives
+    const u=eio(prog(t,39.95,40.30));
+    qy=-240*u; qo=1-u; A={x:0,y:-40*u,r:0,o:1}; B={x:0,y:40*u,r:0,o:1};
+    qs=1.045; stampO=1; ichClip=1; ichLineS=1;
+    if(t>40.30) qVis=false;
+  }
+  S.q.style.display=qVis?'':'none';
+  ST(S.q,{x:qx,y:qy,s:qs,o:qo});
+  ST(S.cA,{x:A.x,y:A.y,r:CARD.A.r+A.r}); ST(S.cB,{x:B.x,y:B.y,r:CARD.B.r+B.r});
+  ST(S.bA,{s:bAs}); ST(S.bB,{s:bBs});
+  S.stamp.style.opacity=stampO; ST(S.stamp,{s:stampS,r:stampR,o:stampO});
+  S.ich.style.clipPath=`inset(0 ${100-100*ichClip}% 0 0)`; S.ich.style.opacity=ichClip>0?1:0;
+  ST(S.ichLine,{s:1,o:ichLineS>0?1:0}); S.ichLine.style.transform=`scaleX(${ichLineS}) rotate(-1.5deg)`;
+
+  // ---------------- captions
+  const hide=e=>{e.style.opacity=0;};
+  [S.cap1,S.cap2,S.cap2sub,S.capUnd,S.capRev].forEach(hide);
+  if(inHook){
+    // cap1 visible at t=0; leaves 3.04-3.22 while "A oder B?" arrives (crossfade, same slot)
+    const out=eo(prog(t,3.04,3.22));
+    ST(S.cap1,{y:-26*out,o:1-out,s:1-0.03*out});
+    ST(S.wIch,{s:1+0.14*pulse(t,V.ich,.4)}); ST(S.wKi,{s:1+0.16*pulse(t,V.ki,.4)});
+    const inn=prog(t,3.06,3.42);
+    if(t>=3.06) ST(S.cap2,{y:lerp(30,0,eo(inn)),s:lerp(.86,1,eback(inn,1.3)),o:eo(prog(t,3.06,3.2))});
+    ST(S.qa,{s:1+0.12*pulse(t,V.welche+.05,.4)}); ST(S.qb,{s:1+0.12*pulse(t,V.welche+.25,.4)});
+    const su=prog(t,V.schreibs-.05,V.schreibs+.3);
+    if(t>=V.schreibs-.05) ST(S.cap2sub,{y:lerp(24,0,eo(su)),o:eo(su)});
+  } else if(!inEnd){
+    // "Und?" 36.68-37.08, then "A oder B?" (same look as hook) to 38.48, then "B war die KI."
+    if(t<37.10){const u=prog(t,36.66,36.90);const o=1-eo(prog(t,37.02,37.12));
+      ST(S.capUnd,{y:lerp(24,0,eo(u)),s:lerp(.85,1,eback(u,1.3)),o:Math.min(eo(u),o)});}
+    if(t>=37.04&&t<38.56){const u=prog(t,37.04,37.36);const o=1-eo(prog(t,38.44,38.56));
+      ST(S.cap2,{y:lerp(30,0,eo(u)),s:lerp(.86,1,eback(u,1.3)),o:Math.min(eo(prog(t,37.04,37.18)),o)});
+      ST(S.qa,{s:1+0.18*pulse(t,V.ab_A,.42)}); ST(S.qb,{s:1+0.18*pulse(t,V.ab_B,.42)});
+      const su=prog(t,37.30,37.62); ST(S.cap2sub,{y:lerp(24,0,eo(su)),o:Math.min(eo(su),o)});}
+    if(t>=38.50){const u=prog(t,38.50,38.80);const o=1-eo(prog(t,39.92,40.12));
+      ST(S.capRev,{y:lerp(28,0,eo(u)),s:lerp(.88,1,eback(u,1.3)),o:Math.min(eo(prog(t,38.50,38.62)),o)});}
+  } else {
+    const o=1-eo(prog(t,39.95,40.12));
+    if(o>0) ST(S.capRev,{y:-30*(1-o),o});
+  }
+
+  // ---------------- end card
+  if(t<39.95){S.end.style.display='none';return;}
+  S.end.style.display='';
+  ST(S.end,{s:1+0.03*eio(prog(t,40,45.9))});
+  const rise=(el,t0,d,dy,extra={})=>{const u=prog(t,t0,t0+d);ST(el,{y:lerp(dy,0,eo(u)),o:eo(prog(t,t0,t0+d*.6)),...extra});};
+  rise(S.ghIcon,40.02,.45,30);
+  rise(S.l1,V.skill-.08,.42,40);
+  // "kostenlos" highlight lands on the word: scale pulse
+  ST(S.wKost,{s:1+0.12*pulse(t,V.kostenlos,.42)});
+  S.wKost.style.background=`linear-gradient(90deg,#F7D94C ${100*eo(prog(t,V.kostenlos-.06,V.kostenlos+.3))}%,rgba(247,217,76,0) 0)`;
+  S.wKost.style.color=t<V.kostenlos?'#EEF1EA':'#1B1B18';
+  S.wKost.style.textShadow=t<V.kostenlos?'':'none';
+  rise(S.l2,V.auf-.05,.42,40);
+  rise(S.chip,V.github+.12,.4,24);
+  // Link im Profil: pop
+  {const u=prog(t,V.link-.04,V.link+.36);ST(S.pill,{s:t<V.link-.04?0:lerp(.6,1,eback(u,1.6)),o:eo(prog(t,V.link-.04,V.link+.1))});}
+  rise(S.pin,V.profil+.05,.42,26);
+  // star: dashed outline arrives at "Lasst", fills and pops on "Stern"
+  {const u=prog(t,V.lasst-.02,V.lasst+.4);
+   const pop=prog(t,V.stern-.03,V.stern+.45);
+   let s=lerp(.7,1,eo(u))*(t<V.stern-.03?1:lerp(.55,1,eback(pop,2.4)));
+   const wob=t<V.stern-.03?2.5*Math.sin((t-V.lasst)*7):0;
+   ST(S.starWrap,{s,r:wob+(t>=V.stern-.03?lerp(-25,0,eo(pop)):0),o:eo(u)});
+   const filled=t>=V.stern-.03;
+   S.sfill.style.opacity=filled?1:0; S.sline.style.opacity=filled?0:1;
+   S.rays.forEach((r,i)=>{const a=i/10*Math.PI*2+0.3; const ru=prog(t,V.stern,V.stern+.5);
+     const d=lerp(110,250,eo(ru)); r.style.opacity=(ru>0&&ru<1)?(1-ru):0;
+     r.style.transform=`translate(${Math.cos(a)*d}px,${Math.sin(a)*d}px) scale(${lerp(1.6,.4,ru)})`;});
+   rise(S.starTxt,V.lasst+.1,.4,16);}
+}
+
+// ---------- two instances: live scene, and a frozen copy of the HOOK first frame for the loop cross-fade
+const root=document.getElementById('root');
+const live=build(root);
+const loopHost=mk('div','abs',root); loopHost.style.cssText='position:absolute;left:0;top:0;width:1080px;height:1920px;opacity:0';
+const loop=build(loopHost);
+const XF0=45.50, XF1=45.86;   // render(45.9-1/30) shows the HOOK t=0 frame fully
+
+window.render=function(t){
+  draw(live,t);
+  if(t>=XF0){ draw(loop,0); loopHost.style.opacity=eio(prog(t,XF0+.04,XF1)); loopHost.style.display='';
+    live.end.style.opacity=1-eio(prog(t,XF0,XF1-.08)); }
+  else { loopHost.style.display='none'; live.end.style.opacity=1; }
+};
+window.ready=(async()=>{
+  await document.fonts.ready;
+  await Promise.all(['IDB','IDX','IDS'].map(f=>document.fonts.load(`80px ${f}`)));
+  await document.fonts.load('700 80px Kalam');
+  await Promise.all([...document.images].map(i=>i.complete?0:new Promise(r=>{i.onload=i.onerror=r;})));
+  window.render(0);
+})();
+</script>
+</body></html>
